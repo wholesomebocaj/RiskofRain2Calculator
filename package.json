@@ -1,0 +1,8 @@
+{
+  "name": "ror2-calculator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}
