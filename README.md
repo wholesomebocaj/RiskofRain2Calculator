@@ -1,4 +1,47 @@
-https://riskofrain2calculator.netlify.app
+# Risk of Rain 2 damage calculator
 
-# RiskofRain2Calculator
-Risk of Rain 2 Damage Calculator – A web-based tool that lets players calculate damage output for different survivors in Risk of Rain 2. Supports skill selection, item stacking, buffs, and critical hit modifiers. Includes build saving, sharing, and resetting for quick theorycrafting and optimization.
+Live at **https://riskofrain2calculator.netlify.app**
+
+Pick a survivor, a skill, your items and a target, and see the real DPS: proc chains, crits, luck, attack speed, cooldowns, armor and damage over time included.
+
+- All 21 survivors and their damaging skills, including the DLC ones and Heresy items
+- 78 items that affect damage, plus damage equipment, with void items corrupting their counterparts
+- A breakdown of where the damage comes from
+- Best next item: what one more of each item would add to this exact build
+- Stacking curves, build comparison, undo, saved builds and share links
+- Links and saved builds from the old version still open
+
+## Run it
+
+There is no build step and there are no dependencies. Serve the folder with anything:
+
+```bash
+python3 -m http.server 8123
+```
+
+Run the tests (Node 20 or newer):
+
+```bash
+npm test
+```
+
+## How it works
+
+| File | What it does |
+| --- | --- |
+| `js/data/catalog.js` | Survivor, item and enemy stats from the wiki |
+| `js/data/skills.js` | What each skill hits for, how often, and its proc coefficient |
+| `js/data/effects.js` | Item descriptions and the situational effects you can switch off |
+| `js/engine.js` | The damage maths. No DOM, fully tested |
+| `js/state.js` | Share links, saved builds, and importing from the old site |
+| `js/ui.js`, `js/worker.js` | The page, and the item ranking that runs in the background |
+
+The engine works with averages instead of random rolls. Each hit rolls every on-hit item with `chance x proc coefficient`, then luck. Whatever procs can proc the remaining items, and an item never appears twice in one chain. The target then applies Crowbar, crits, armor and so on. A fight is averaged over the whole health bar, so Crowbar and execute damage count for the right share of it.
+
+**Adding an item:** add its description to `effects.js`, its maths to `engine.js` (`computeStats` for stats, `propagate` for on-hit effects), and a test with a number worked out by hand.
+
+Every hit is assumed to connect and falloff is ignored. The page itself lists what is not modelled.
+
+## Credits
+
+Data and icons come from the [Risk of Rain 2 Wiki](https://riskofrain2.wiki.gg). Risk of Rain 2 and its artwork belong to Hopoo Games and Gearbox. This is an unofficial fan project.

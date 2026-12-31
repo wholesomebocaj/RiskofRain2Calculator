@@ -1,0 +1,4 @@
+# Links to the old site keep working
+/survivors/*        /legacy.html  200
+/savedBuilds.html   /             301
+/savedBuilds        /             301

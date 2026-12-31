@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <title>Opening your build</title>
+  <script type="module">
+    import { fromLegacyLink, encodeBuild } from '/js/state.js';
+    const build = fromLegacyLink(location.pathname, location.search, localStorage);
+    location.replace(build ? `/#${encodeBuild(build)}` : '/');
+  </script>
+</head>
+<body><p>Opening your build in the new calculator. <a href="/">Go there now</a></p></body>
+</html>
