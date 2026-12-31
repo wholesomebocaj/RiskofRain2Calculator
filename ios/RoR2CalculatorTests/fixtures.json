@@ -1,0 +1,137 @@
+[
+ {
+  "build": {
+   "survivor": "commando",
+   "level": 1,
+   "items": {},
+   "equipment": null,
+   "skill": "double-tap",
+   "options": {},
+   "conditions": {},
+   "target": {
+    "enemy": "stone-titan",
+    "level": 10,
+    "elite": "none",
+    "count": 1,
+    "health": "fight"
+   }
+  },
+  "dps": 60.6,
+  "groupDps": 60.6,
+  "bestItem": "sauteed-worms",
+  "bestGain": 2.076457645764576
+ },
+ {
+  "build": {
+   "survivor": "commando",
+   "level": 14,
+   "items": {
+    "crowbar": 2,
+    "atg-missile-mk-1": 3,
+    "soldiers-syringe": 5,
+    "lens-makers-glasses": 6,
+    "ukulele": 2,
+    "sticky-bomb": 4,
+    "molten-perforator": 1,
+    "57-leaf-clover": 1
+   },
+   "equipment": null,
+   "skill": "double-tap",
+   "options": {},
+   "conditions": {},
+   "target": {
+    "enemy": "stone-titan",
+    "level": 10,
+    "elite": "none",
+    "count": 3,
+    "health": "fight"
+   }
+  },
+  "dps": 11854.290469141177,
+  "groupDps": 19188.55809060634,
+  "bestItem": "ultimate-meal",
+  "bestGain": 3.092028479614477
+ },
+ {
+  "build": {
+   "survivor": "loader",
+   "level": 20,
+   "items": {
+    "runic-lens": 2,
+    "kjaros-band": 1,
+    "polylute": 3
+   },
+   "equipment": "royal-capacitor",
+   "skill": "thunderslam",
+   "options": {},
+   "conditions": {},
+   "target": {
+    "enemy": "mithrix",
+    "level": 10,
+    "elite": "none",
+    "count": 1,
+    "health": "full"
+   }
+  },
+  "dps": 1085.9300709839997,
+  "groupDps": 1085.9300709839997,
+  "bestItem": "sauteed-worms",
+  "bestGain": 2.9497770213061103
+ },
+ {
+  "build": {
+   "survivor": "railgunner",
+   "level": 30,
+   "items": {
+    "laser-scope": 2,
+    "lens-makers-glasses": 7
+   },
+   "equipment": null,
+   "skill": "m99",
+   "options": {
+    "reload": false
+   },
+   "conditions": {},
+   "target": {
+    "enemy": "stone-titan",
+    "level": 10,
+    "elite": "tier2",
+    "count": 1,
+    "health": "fight"
+   }
+  },
+  "dps": 1363.4738186462325,
+  "groupDps": 1363.4738186462325,
+  "bestItem": "sauteed-worms",
+  "bestGain": 4.0530779654404085
+ },
+ {
+  "build": {
+   "survivor": "acrid",
+   "level": 12,
+   "items": {
+    "growth-nectar": 2,
+    "sauteed-worms": 1
+   },
+   "equipment": null,
+   "skill": "epidemic",
+   "options": {
+    "toxin": "blight"
+   },
+   "conditions": {
+    "nectar": 3
+   },
+   "target": {
+    "enemy": "beetle",
+    "level": 10,
+    "elite": "none",
+    "count": 1,
+    "health": "low"
+   }
+  },
+  "dps": 59.513741088495394,
+  "groupDps": 59.513741088495394,
+  "bestItem": "egocentrism",
+  "bestGain": 6.953403305050743
+ }
+]

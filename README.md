@@ -42,6 +42,20 @@ The engine works with averages instead of random rolls. Each hit rolls every on-
 
 Every hit is assumed to connect and falloff is ignored. The page itself lists what is not modelled.
 
+## iPhone and iPad app
+
+`ios/RoR2Calculator.xcodeproj` is a native app (iOS 26.1 or newer) that runs the same engine as the website, so both always give the same numbers. After changing anything in `js/`, update the app's copy:
+
+```bash
+npm run bundle
+```
+
+`npm test` fails if you forget. To run the app on your own phone, open the project in Xcode and choose your team under Signing & Capabilities.
+
+The app uses the same `icons` folder as the website, so it contains the game's artwork. To build it without, remove `icons` from the project in Xcode: items then fall back to the SF Symbols in `ios/RoR2Calculator/Model/Glyphs.swift`.
+
+The app icon comes in 16 colours, chosen under Settings. `tools/app-icons.py` draws them all from one design. To add one, add its colours there, run the script, then add the same name to `AppIcon` in `ios/RoR2Calculator/Views/SettingsView.swift`.
+
 ## Credits
 
 Data and icons come from the [Risk of Rain 2 Wiki](https://riskofrain2.wiki.gg). Risk of Rain 2 and its artwork belong to Hopoo Games and Gearbox. This is an unofficial fan project.

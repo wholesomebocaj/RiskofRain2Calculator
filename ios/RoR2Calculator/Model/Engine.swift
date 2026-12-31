@@ -1,0 +1,45 @@
+import Foundation
+import JavaScriptCore
+
+/// Runs the website's damage engine (Resources/engine.js) away from the main thread.
+actor Engine {
+    enum Failure: Error { case missingScript, script(String) }
+
+    private var bridge: JSValue?
+
+    func catalog() throws -> Catalog { try decode(call("catalog")) }
+    func evaluate(_ build: Build) throws -> Report { try decode(call("evaluate", json(build))) }
+    func rank(_ build: Build, rarity: String) throws -> [Suggestion] { try decode(call("rank", json(build), rarity)) }
+    func curve(_ build: Build, item: String) throws -> [Double] { try decode(call("curve", json(build), item)) }
+    func dps(_ build: Build, skill: String) throws -> Double { try call("skillDps", json(build), skill).toDouble() }
+
+    /// Reads the part after `#` in a website link. Nil when it isn't a build.
+    func decodeLink(_ fragment: String) throws -> Build? {
+        let value = try call("decode", fragment)
+        return value.isString ? try decode(value) : nil
+    }
+
+    private func call(_ name: String, _ arguments: Any...) throws -> JSValue {
+        let bridge = try loadedBridge()
+        guard let result = bridge.invokeMethod(name, withArguments: arguments) else { throw Failure.script(name) }
+        if let error = bridge.context.exception {
+            bridge.context.exception = nil
+            throw Failure.script("\(name): \(error)")
+        }
+        return result
+    }
+
+    private func loadedBridge() throws -> JSValue {
+        if let bridge { return bridge }
+        guard let url = Bundle.main.url(forResource: "engine", withExtension: "js"), let context = JSContext() else { throw Failure.missingScript }
+        // The default handler swallows errors; keep them so `call` can throw.
+        context.exceptionHandler = { context, error in context?.exception = error }
+        context.evaluateScript(try String(contentsOf: url, encoding: .utf8))
+        guard let value = context.evaluateScript("engine"), value.isObject else { throw Failure.missingScript }
+        bridge = value
+        return value
+    }
+
+    private func json(_ build: Build) throws -> String { String(decoding: try JSONEncoder().encode(build), as: UTF8.self) }
+    private func decode<T: Decodable>(_ value: JSValue) throws -> T { try JSONDecoder().decode(T.self, from: Data(value.toString().utf8)) }
+}
