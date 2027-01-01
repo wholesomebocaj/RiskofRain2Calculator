@@ -13,6 +13,8 @@ extension Tool: AppEnum {
     nonisolated static let caseDisplayRepresentations: [Tool: DisplayRepresentation] = [
         .autoBuild: "Auto-build", .fakeRun: "Fake run", .range: "Shooting range", .guess: "Which is better?", .scrap: "Scrap helper",
         .survivors: "Survivor ranking", .bosses: "Boss times", .clock: "Run clock", .saved: "Build rankings",
+        .goal: "Goal finder", .printer: "3D printer", .starters: "Starter builds", .timer: "Run timer", .elites: "Elite check", .whatIf: "What if?",
+        .duel: "Build duel", .draft: "Draft", .roulette: "Run roulette", .nameItem: "Name that item",
     ]
 }
 
@@ -32,10 +34,40 @@ struct OpenTool: AppIntent {
     }
 }
 
+/// Answers out loud, without opening the app.
+struct AskDamage: AppIntent {
+    static let title: LocalizedStringResource = "How much damage does my build do?"
+    static let description = IntentDescription("Says the damage per second of the build you have open.")
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let build = UserDefaults.standard.data(forKey: "build").flatMap { try? JSONDecoder().decode(Build.self, from: $0) } ?? Build()
+        let engine = Engine()
+        let summary = try await engine.summary(build)
+        let catalog = try await engine.catalog()
+        let survivor = catalog.survivors.first { $0.id == summary.build.survivor }?.name ?? ""
+        let target = catalog.enemies.first { $0.id == summary.build.target.enemy }?.name ?? ""
+        guard let time = summary.ttk else { return .result(dialog: "\(survivor)'s \(summary.skillName) does no damage to \(target).") }
+        return .result(dialog: "\(survivor)'s \(summary.skillName) does \(summary.dps.damage) damage per second, and kills \(target) \(time.killPhrase).")
+    }
+}
+
+struct AskEnemyLevel: AppIntent {
+    static let title: LocalizedStringResource = "What level are the enemies?"
+    static let description = IntentDescription("Uses the run timer to say what level enemies are right now.")
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let timer = UserDefaults.standard.data(forKey: "timer").flatMap { try? JSONDecoder().decode(RunTimer.self, from: $0) } ?? RunTimer()
+        guard timer.hasStarted else { return .result(dialog: "The run timer isn't going. Start it in the app when your run begins.") }
+        return .result(dialog: "Enemies are level \(timer.enemyLevel(at: .now)).")
+    }
+}
+
 struct CalculatorShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: OpenTool(.fakeRun), phrases: ["Start a fake run in \(.applicationName)"], shortTitle: "Fake run", systemImageName: "dice.fill")
         AppShortcut(intent: OpenTool(.range), phrases: ["Open the shooting range in \(.applicationName)"], shortTitle: "Shooting range", systemImageName: "scope")
-        AppShortcut(intent: OpenTool(.clock), phrases: ["Open the run clock in \(.applicationName)"], shortTitle: "Run clock", systemImageName: "clock.fill")
+        AppShortcut(intent: OpenTool(.timer), phrases: ["Open the run timer in \(.applicationName)"], shortTitle: "Run timer", systemImageName: "stopwatch.fill")
+        AppShortcut(intent: AskDamage(), phrases: ["How much damage does my \(.applicationName) build do", "What's my damage in \(.applicationName)"], shortTitle: "My damage", systemImageName: "bolt.fill")
+        AppShortcut(intent: AskEnemyLevel(), phrases: ["What level are the enemies in \(.applicationName)"], shortTitle: "Enemy level", systemImageName: "chart.line.uptrend.xyaxis")
     }
 }

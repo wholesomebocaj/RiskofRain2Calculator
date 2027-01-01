@@ -6,6 +6,8 @@ struct ItemsView: View {
     @State private var search = ""
     @State private var tier: Tier?
     @AppStorage("showsEveryItem") private var showsEveryItem = false
+    @AppStorage("itemsPerTap") private var perTap = 1
+    @State private var showsFavourites = false
     @AppStorage("sortsItemsByGain") private var sortsByGain = false
     @State private var detail: Catalog.Item?
     /// Each item's gain when the list was last put in order. Kept still while you tap, so tiles don't move under your finger.
@@ -20,16 +22,16 @@ struct ItemsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
                 Inventory(detail: $detail)
-                TierFilter(selection: $tier)
+                TierFilter(selection: $tier, showsFavourites: $showsFavourites)
                 if sortsByGain {
                     let items = sections.flatMap(\.items).sorted { (order[$0.id] ?? 0, $1.name) > (order[$1.id] ?? 0, $0.name) }
-                    if !items.isEmpty { ItemGrid(title: "Best first", color: .white, items: items, gains: gains, detail: $detail) }
+                    if !items.isEmpty { ItemGrid(title: "Best first", color: .white, items: items, gains: gains, perTap: perTap, detail: $detail) }
                 } else {
                     ForEach(sections, id: \.tier) { section in
-                        ItemGrid(title: section.tier.name, color: section.tier.color, items: section.items, gains: gains, detail: $detail)
+                        ItemGrid(title: section.tier.name, color: section.tier.color, items: section.items, gains: gains, perTap: perTap, detail: $detail)
                     }
                 }
-                if tier == nil { EquipmentGrid(search: search) }
+                if tier == nil && !showsFavourites { EquipmentGrid(search: search) }
                 if sections.isEmpty { ContentUnavailableView.search(text: search) }
             }
             .padding(.horizontal)
@@ -48,6 +50,7 @@ struct ItemsView: View {
             ToolbarItem { UndoButton() }
             ToolbarItem {
                 Menu("More", systemImage: "ellipsis") {
+                    Picker("Each tap adds", selection: $perTap) { ForEach([1, 5, 10], id: \.self) { Text($0, format: .number).tag($0) } }.pickerStyle(.menu)
                     Toggle("Best for this build first", isOn: $sortsByGain)
                     if sortsByGain { Button("Sort again", systemImage: "arrow.up.arrow.down") { needsOrder = true; putInOrder() } }
                     Toggle("Show items with no effect on damage", isOn: $showsEveryItem)
@@ -69,7 +72,7 @@ struct ItemsView: View {
         Tier.allCases.compactMap { t in
             guard tier == nil || tier == t else { return nil }
             let items = store.catalog.items.filter {
-                $0.rarity == t.rawValue && ($0.modelled || showsEveryItem) &&
+                $0.rarity == t.rawValue && ($0.modelled || showsEveryItem || showsFavourites) && (!showsFavourites || store.favourites.contains($0.id)) &&
                     (search.isEmpty || $0.name.localizedStandardContains(search) || $0.text.localizedStandardContains(search))
             }
             return items.isEmpty ? nil : (t, items)
@@ -120,10 +123,24 @@ private struct Inventory: View {
 
 private struct TierFilter: View {
     @Binding var selection: Tier?
+    @Binding var showsFavourites: Bool
+    @Environment(Store.self) private var store
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                if showsFavourites || !store.favourites.isEmpty {
+                    Button { withAnimation(.snappy) { showsFavourites.toggle() } } label: {
+                        Image(systemName: showsFavourites ? "star.fill" : "star").font(.subheadline.weight(.semibold))
+                            .foregroundStyle(showsFavourites ? .black : .white)
+                            .frame(width: 44, height: 36)
+                            .background(.white.opacity(showsFavourites ? 1 : 0.13), in: .capsule)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(TileButtonStyle())
+                    .accessibilityLabel("Favourites only")
+                    .accessibilityAddTraits(showsFavourites ? .isSelected : [])
+                }
                 chip("All", color: .white, tier: nil)
                 ForEach(Tier.allCases) { chip($0.name, color: $0.color, tier: $0) }
             }
@@ -153,6 +170,7 @@ private struct ItemGrid: View {
     let color: Color
     let items: [Catalog.Item]
     let gains: [String: Double]
+    let perTap: Int
     @Binding var detail: Catalog.Item?
     @Environment(Store.self) private var store
     @ScaledMetric private var tileWidth = 78.0
@@ -162,7 +180,7 @@ private struct ItemGrid: View {
             Text(title).display(.title3).foregroundStyle(color).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: 8, alignment: .top)], spacing: 14) {
                 ForEach(items) { item in
-                    ItemTile(item: item, color: item.color, count: store.build.items[item.id] ?? 0, gain: gains[item.id]) { store.add(item.id, $0) } showDetail: { detail = item }
+                    ItemTile(item: item, color: item.color, count: store.build.items[item.id] ?? 0, gain: gains[item.id], perTap: perTap, isFavourite: store.favourites.contains(item.id)) { store.add(item.id, $0) } showDetail: { detail = item } toggleFavourite: { store.toggleFavourite(item.id) }
                 }
             }
         }
@@ -175,12 +193,15 @@ private struct ItemTile: View {
     let color: Color
     let count: Int
     let gain: Double?
+    let perTap: Int
+    let isFavourite: Bool
     let change: (Int) -> Void
     let showDetail: () -> Void
+    let toggleFavourite: () -> Void
     @ScaledMetric private var size = 66.0
 
     var body: some View {
-        Button { change(1) } label: {
+        Button { change(perTap) } label: {
             VStack(spacing: 5) {
                 ItemArt(id: item.id, name: item.name, color: color, size: size)
                     .overlay { RoundedRectangle(cornerRadius: size * 0.24).strokeBorder(color, lineWidth: count > 0 ? 2.5 : 0) }
@@ -196,6 +217,7 @@ private struct ItemTile: View {
         .sensoryFeedback(.impact(weight: .light), trigger: count)
         .contextMenu {
             Button("Details", systemImage: "chart.xyaxis.line", action: showDetail)
+            Button(isFavourite ? "Remove from favourites" : "Add to favourites", systemImage: isFavourite ? "star.slash" : "star", action: toggleFavourite)
             Button("Add five", systemImage: "plus") { change(5) }
             if count > 0 {
                 Button("Remove one", systemImage: "minus") { change(-1) }
@@ -204,7 +226,7 @@ private struct ItemTile: View {
         }
         .accessibilityLabel(count > 0 ? "\(item.name), \(count) held" : item.name)
         .accessibilityValue(gain.map { "\($0.signedPercent) DPS" } ?? "")
-        .accessibilityHint("Adds one")
+        .accessibilityHint("Adds \(perTap)")
     }
 }
 
@@ -275,6 +297,17 @@ private struct ItemDetail: View {
                         }
                     }
                     .panel(padding: 12)
+                    HStack(spacing: 8) {
+                        ForEach([0, 1, 5, 10, 20], id: \.self) { preset in
+                            Button { store.setCount(item.id, to: preset) } label: {
+                                Text(preset, format: .number).display(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(.white.opacity(count == preset ? 0.2 : 0.055), in: .rect(cornerRadius: 12))
+                            }
+                            .buttonStyle(TileButtonStyle())
+                            .accessibilityLabel("Hold \(preset)")
+                            .accessibilityAddTraits(count == preset ? .isSelected : [])
+                        }
+                    }
                     if item.modelled { chart(count: count).panel() }
                     if let url = URL(string: "https://riskofrain2.wiki.gg/wiki/" + (item.name.replacing(" ", with: "_").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")) {
                         Link("Read about it on the wiki", destination: url).padding(.vertical, 6)
@@ -283,7 +316,13 @@ private struct ItemDetail: View {
                 .padding(.horizontal)
                 .padding(.bottom)
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", role: .close) { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close", role: .close) { dismiss() } }
+                ToolbarItem {
+                    let isFavourite = store.favourites.contains(item.id)
+                    Button(isFavourite ? "Remove from favourites" : "Add to favourites", systemImage: isFavourite ? "star.fill" : "star") { store.toggleFavourite(item.id) }
+                }
+            }
         }
         .tint(item.color)
         .task(id: store.build) { if item.modelled { curve = await store.curve(for: item.id) } }

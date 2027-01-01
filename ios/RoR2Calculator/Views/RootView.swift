@@ -8,6 +8,7 @@ struct RootView: View {
     @State private var page = Page.build
     @State private var width = 0.0
     @State private var toolPath: [Tool] = []
+    @AppStorage("keepsAwake") private var keepsAwake = false
 
     var body: some View {
         let isWide = sizeClass == .regular && width >= Panes.minimumWidth
@@ -26,6 +27,7 @@ struct RootView: View {
         .tabViewBottomAccessory(isEnabled: !isWide && page == .items) { DPSBar { page = .results } }
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .tint(.survivor(store.build.survivor))
+        .onChange(of: keepsAwake, initial: true) { UIApplication.shared.isIdleTimerDisabled = keepsAwake }
         .onChange(of: Navigator.shared.request, initial: true) {
             guard let tool = Navigator.shared.request else { return }
             Navigator.shared.request = nil

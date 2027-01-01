@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newBuild, simulate, itemById } from '../js/engine.js';
+import { newBuild, simulate, itemById, skillsFor } from '../js/engine.js';
 import { SURVIVORS } from '../js/data/catalog.js';
 import * as lab from '../tools/lab.js';
 
@@ -64,4 +64,55 @@ test('made-up runs follow the chest odds', () => {
   assert.ok(Math.abs(count.boss / 4000 - 0.15) < 0.02);
 
   assert.deepEqual(JSON.parse(lab.loot(7, 3, 5)), JSON.parse(lab.loot(7, 3, 5)));
+});
+
+test('elites and what-if charts agree with the engine', () => {
+  const b = build({ items: { ukulele: 2, 'brilliant-behemoth': 1 } });
+  const elites = call('eliteTimes', b);
+  assert.ok(Math.abs(elites.find(x => x.id === 'none').ttk - simulate(b).ttk) < 1e-9);
+  assert.ok(elites.find(x => x.id === 'tier2').ttk > 10 * elites.find(x => x.id === 'none').ttk);
+  for (const [axis, size] of [['level', 99], ['count', 30]]) {
+    const points = call('whatIf', b, axis);
+    assert.equal(points.length, size);
+    assert.ok(points.every((p, i) => !i || p.dps >= points[i - 1].dps * 0.999999), axis);
+  }
+});
+
+test('the printer swaps a whole tier and keeps everything else', () => {
+  const b = build({ items: { crowbar: 2, medkit: 3, ukulele: 1 } });
+  const r = call('printer', b, 'common');
+  assert.equal(r.count, 5);
+  for (const o of r.options) assert.deepEqual(o.build.items, { ukulele: 1, [o.id]: 5 });
+  assert.ok(r.options[0].dps > r.now);
+  assert.deepEqual(call('printer', b, 'legendary').options, []);
+});
+
+test('tips are true', () => {
+  const text = extra => call('tips', build(extra)).map(x => x.text).join(' ');
+  assert.match(text({ items: { 'lens-makers-glasses': 12 } }), /lose 2 pairs/);
+  assert.match(text({ items: { 'kjaros-band': 1 } }), /Kjaro's Band never goes off/);
+  assert.match(text({ items: { 'old-guillotine': 1 } }), /only helps against elites/);
+  assert.doesNotMatch(text({ items: { 'armor-piercing-rounds': 1 } }), /only helps against bosses/);
+  assert.match(text({ skill: 'phase-round' }), /Double Tap would do/);
+  assert.match(text({ items: { ukulele: 1 } }), /second enemy/);
+});
+
+test('drafts are fair, repeatable and beatable only by good picks', () => {
+  for (let seed = 1; seed < 40; seed++) {
+    const d = JSON.parse(lab.draft(seed, 10));
+    assert.deepEqual(d, JSON.parse(lab.draft(seed, 10)));
+    assert.ok(d.offers.every(o => new Set(o).size === 3));
+    assert.ok(d.offers[4].every(id => itemById[id].rarity === 'legendary'));
+    const rival = JSON.parse(lab.draftRival(JSON.stringify(d.build), JSON.stringify(d.offers)));
+    assert.equal(rival.picks.length, 10);
+    assert.ok(rival.dps > simulate(d.build).dps);
+  }
+});
+
+test('starter builds use real items and skills', () => {
+  for (const s of lab.STARTERS) {
+    assert.ok(skillsFor({ survivor: s.survivor, items: {} }).some(x => x.id === s.skill), s.name);
+    for (const id of Object.keys(s.items)) assert.ok(itemById[id], `${s.name}: ${id}`);
+  }
+  assert.ok(JSON.parse(lab.starters()).every(s => s.dps > 1000));
 });

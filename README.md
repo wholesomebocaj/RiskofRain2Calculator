@@ -50,7 +50,7 @@ Every hit is assumed to connect and falloff is ignored. The page itself lists wh
 npm run bundle
 ```
 
-`npm test` fails if you forget. The Tools tab (auto-build, scrap helper, run clock, rankings, shooting range and so on) gets its answers from `tools/lab.js`, which the website doesn't use, so run it after changing that too. To run the app on your own phone, open the project in Xcode and choose your team under Signing & Capabilities.
+`npm test` fails if you forget. The Tools tab (auto-build, starter builds, 3D printer helper, rankings, the draft game and so on) and the tips on the Results tab get their answers from `tools/lab.js`, which the website doesn't use, so run it after changing that too. To run the app on your own phone, open the project in Xcode and choose your team under Signing & Capabilities.
 
 On iPad and an open iPhone Duo held sideways, the results sit beside the build. On the Duo the two columns meet at the fold. `ios/RoR2Calculator/Model/Panes.swift` decides the sizes.
 

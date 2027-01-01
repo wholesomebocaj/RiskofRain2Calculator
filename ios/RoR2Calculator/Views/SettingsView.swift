@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The colours the app icon comes in. `tools/app-icons.py` draws them under the same names.
 enum AppIcon: String, CaseIterable, Identifiable {
@@ -29,6 +30,8 @@ struct SettingsView: View {
         ScrollView {
             VStack(spacing: 26) {
                 Block("App icon") { IconPicker().panel() }
+                LookAndFeel()
+                BackupBlock()
                 CoffeeLink()
                 Block("How the maths works") {
                     VStack(alignment: .leading, spacing: 12) {
@@ -55,6 +58,66 @@ struct SettingsView: View {
         .screenBackground(store.build.survivor)
         .navigationTitle("Settings")
         .toolbarTitleDisplayMode(.inline)
+    }
+}
+
+private struct LookAndFeel: View {
+    @AppStorage("background") private var background = Backdrop.Style.survivor
+    @AppStorage("keepsAwake") private var keepsAwake = false
+
+    var body: some View {
+        Block("Screen") {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Background").accessibilityHidden(true)
+                Picker("Background", selection: $background) { ForEach(Backdrop.Style.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented)
+                Divider()
+                Toggle("Keep the screen on", isOn: $keepsAwake)
+            }
+            .panel()
+            Footnote("Keeping the screen on is handy when your phone is propped up beside the game. It uses more battery.")
+        }
+    }
+}
+
+/// Saves every saved build to a file, and reads one back.
+private struct BackupBlock: View {
+    @Environment(Store.self) private var store
+    @State private var isOpening = false
+    @State private var message: LocalizedStringKey?
+
+    var body: some View {
+        Block("Saved builds") {
+            VStack(alignment: .leading, spacing: 14) {
+                ShareLink(item: BackupFile(backup: Backup(builds: store.saved)), preview: SharePreview("RoR2 builds")) { Label("Back up to a file", systemImage: "square.and.arrow.up") }
+                    .disabled(store.saved.isEmpty)
+                Divider()
+                Button("Bring back from a file", systemImage: "square.and.arrow.down") { isOpening = true }
+            }
+            .panel()
+            Footnote("Bringing builds back adds any you don't already have. It never replaces or deletes one.")
+        }
+        .fileImporter(isPresented: $isOpening, allowedContentTypes: [.json]) { result in
+            guard case .success(let url) = result else { return }
+            Task { await open(url) }
+        }
+        .alert("Saved builds", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } }), presenting: message) { _ in } message: { Text($0) }
+    }
+
+    private func open(_ url: URL) async {
+        let isScoped = url.startAccessingSecurityScopedResource()
+        defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), let added = await store.restore(data) else {
+            message = "That file isn't a backup from this app."
+            return
+        }
+        message = added == 0 ? "You already have every build in that file." : "Added ^[\(added) build](inflect: true)."
+    }
+}
+
+private struct BackupFile: Transferable {
+    let backup: Backup
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { try JSONEncoder().encode($0.backup) }.suggestedFileName("RoR2 builds.json")
     }
 }
 

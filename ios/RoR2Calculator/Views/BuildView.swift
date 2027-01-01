@@ -91,6 +91,13 @@ private struct SurvivorStrip: View {
         ScrollViewReader { scroll in
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
+                    Button { store.setSurvivor(store.catalog.survivors.filter { $0.id != store.build.survivor }.randomElement()?.id ?? store.build.survivor) } label: {
+                        Image(systemName: "dice.fill").font(.title2).foregroundStyle(.secondary).frame(width: 58, height: 58)
+                            .background(.white.opacity(0.055), in: .rect(cornerRadius: 14))
+                            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.07)) }
+                    }
+                    .buttonStyle(TileButtonStyle())
+                    .accessibilityLabel("Random survivor")
                     ForEach(store.catalog.survivors) { survivor in
                         SurvivorTile(survivor: survivor, isSelected: survivor.id == store.build.survivor) { store.setSurvivor(survivor.id) }
                     }
@@ -191,6 +198,7 @@ private struct TargetBlock: View {
     var body: some View {
         let target = store.build.target
         Block("Target") {
+            TargetPresets()
             VStack(spacing: 16) {
                 Button { isChoosing = true } label: {
                     HStack(spacing: 14) {
@@ -238,6 +246,46 @@ private struct TargetBlock: View {
 
     private func binding<T>(_ path: WritableKeyPath<Build.Target, T>) -> Binding<T> {
         Binding(get: { store.build.target[keyPath: path] }, set: { value in store.edit { $0.target[keyPath: path] = value } })
+    }
+}
+
+/// Common fights, one tap away.
+private struct TargetPresets: View {
+    @Environment(Store.self) private var store
+
+    private struct Preset: Identifiable { let id: String; let name: LocalizedStringKey; let target: Build.Target }
+    private static let presets = [
+        Preset(id: "first", name: "First boss", target: .init(enemy: "beetle-queen", level: 3)),
+        Preset(id: "pack", name: "Elite pack", target: .init(enemy: "lemurian", level: 10, elite: "tier1", count: 6)),
+        Preset(id: "mid", name: "Mid run", target: .init(enemy: "stone-titan", level: 15)),
+        Preset(id: "mithrix", name: "Mithrix", target: .init(enemy: "mithrix", level: 25)),
+        Preset(id: "voidling", name: "Voidling", target: .init(enemy: "voidling", level: 35)),
+        Preset(id: "loop", name: "Deep loop", target: .init(enemy: "elder-lemurian", level: 70, elite: "tier2", count: 4)),
+    ]
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Self.presets) { preset in
+                    let isOn = store.build.target == preset.target
+                    Button { store.edit { $0.target = preset.target } } label: {
+                        HStack(spacing: 8) {
+                            GameArt(path: "enemies/\(preset.target.enemy)").frame(width: 28, height: 28).clipShape(.rect(cornerRadius: 7))
+                            Text(preset.name).font(.subheadline.weight(.semibold))
+                        }
+                        .padding(.leading, 8).padding(.trailing, 14)
+                        .frame(minHeight: 44)
+                        .background(isOn ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.white.opacity(0.055)), in: .capsule)
+                        .overlay { Capsule().strokeBorder(.tint, lineWidth: isOn ? 2 : 0) }
+                    }
+                    .buttonStyle(TileButtonStyle())
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal)
+        }
+        .scrollIndicators(.hidden)
+        .padding(.horizontal, -16)
     }
 }
 

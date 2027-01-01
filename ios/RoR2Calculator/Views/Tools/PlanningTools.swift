@@ -49,7 +49,7 @@ struct AutoBuildTool: View {
                     Text("from \(start.dps.damage)").foregroundStyle(.secondary)
                 }
                 .monospacedDigit()
-                ItemPile(items: pile)
+                ItemPile(items: PickPile.items(picks, in: store.catalog))
                 Chart {
                     ForEach(Array(([start.dps] + picks.map(\.dps)).enumerated()), id: \.offset) { index, dps in
                         LineMark(x: .value("Items", index), y: .value("DPS", dps)).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
@@ -65,15 +65,6 @@ struct AutoBuildTool: View {
             .animation(.snappy, value: picks)
         }
         WideButton(title: "Use this build") { store.load(last.build) }.disabled(store.build == last.build)
-    }
-
-    private var pile: [(item: Catalog.Item, count: Int)] {
-        var order: [String] = [], counts: [String: Int] = [:]
-        for pick in picks {
-            if counts[pick.id] == nil { order.append(pick.id) }
-            counts[pick.id, default: 0] += 1
-        }
-        return order.compactMap { id in store.catalog.itemsByID[id].map { ($0, counts[id] ?? 1) } }
     }
 
     private func begin() {
@@ -99,7 +90,7 @@ struct AutoBuildTool: View {
     }
 }
 
-private struct TierChips: View {
+struct TierChips: View {
     @Binding var selection: Set<Tier>
 
     var body: some View {
@@ -194,12 +185,7 @@ struct ClockTool: View {
         .animation(.snappy, value: clock)
         .accessibilityElement(children: .combine)
         VStack(spacing: 16) {
-            Picker("Difficulty", selection: $clock.difficulty) {
-                Text("Drizzle").tag(RunClock.Difficulty.drizzle)
-                Text("Rainstorm").tag(RunClock.Difficulty.rainstorm)
-                Text("Monsoon").tag(RunClock.Difficulty.monsoon)
-            }
-            .pickerStyle(.segmented)
+            DifficultyPicker(selection: $clock.difficulty)
             slider("Time in the run", "^[\(Int(clock.minutes)) minute](inflect: true)", $clock.minutes, 0...90)
             slider("Time on each stage", "^[\(Int(clock.pace)) minute](inflect: true)", $clock.pace, 2...12)
             HStack {

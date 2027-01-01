@@ -22,6 +22,14 @@ actor Engine {
     func bossTimes(_ build: Build) throws -> [BossTime] { try decode(call("bossTimes", json(build))) }
     func worth(_ build: Build) throws -> [Worth] { try decode(call("worth", json(build))) }
     func killTimes(_ build: Build, levels: [Int]) throws -> [Double?] { try decode(call("killTimes", json(build), String(decoding: JSONEncoder().encode(levels), as: UTF8.self))) }
+    func eliteTimes(_ build: Build) throws -> [EliteTime] { try decode(call("eliteTimes", json(build))) }
+    /// `axis` is "level" or "count".
+    func whatIf(_ build: Build, axis: String) throws -> [WhatIf] { try decode(call("whatIf", json(build), axis)) }
+    func printer(_ build: Build, tier: String) throws -> Printer { try decode(call("printer", json(build), tier)) }
+    func tips(_ build: Build) throws -> [Tip] { try decode(call("tips", json(build))) }
+    func draft(seed: Int32, rounds: Int) throws -> Draft { try decode(call("draft", seed, rounds)) }
+    func rival(_ draft: Draft) throws -> DraftRival { try decode(call("draftRival", json(draft.build), String(decoding: JSONEncoder().encode(draft.offers), as: UTF8.self))) }
+    func starters() throws -> [Starter] { try decode(call("starters")) }
     func loot(seed: Int32, stages: Int, chests: Int) throws -> Loot { try decode(call("loot", seed, stages, chests)) }
 
     /// Reads the part after `#` in a website link. Nil when it isn't a build.

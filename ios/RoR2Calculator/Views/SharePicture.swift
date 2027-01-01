@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,6 +11,14 @@ struct BuildPicture: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .png) { try await $0.png() }.suggestedFileName("RoR2 build.png")
+    }
+
+    /// For pasting into a chat.
+    func text(link: URL) -> String {
+        let damage = "\(survivor), \(report.skillName), level \(report.build.level): \(report.headline.damage) DPS"
+        let kill = report.ttk.map { "Kills \(target) \($0.killPhrase)" }
+        let held = items.map { "\(report.build.items[$0.id] ?? 1)x \($0.name)" }.joined(separator: ", ")
+        return [damage, kill, held.isEmpty ? nil : held, link.absoluteString].compactMap(\.self).joined(separator: "\n")
     }
 
     @MainActor private func png() throws -> Data {
@@ -49,7 +58,7 @@ private struct BuildPoster: View {
 
     private var caption: String {
         guard let time = picture.report.ttk else { return "DPS" }
-        return "DPS, kills \(picture.target) in \(time.seconds)"
+        return "DPS, kills \(picture.target) \(time.killPhrase)"
     }
 
     private func inventory(_ report: Report) -> some View {
@@ -78,9 +87,43 @@ private struct BuildPoster: View {
     }
 }
 
-/// Share the build as a link or as a picture.
+/// A code a friend can scan to open the build on the website.
+private struct CodeSheet: View {
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                if let code = Self.code(for: url) {
+                    Image(uiImage: code).interpolation(.none).resizable().scaledToFit()
+                        .padding(14).background(.white, in: .rect(cornerRadius: 20)).frame(maxWidth: 300)
+                        .accessibilityLabel("QR code for this build")
+                    Text("Scan this with another phone's camera to open the build.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                } else {
+                    ContentUnavailableView("Too big for a code", systemImage: "qrcode", description: Text("This build has too much in it. Share the link instead."))
+                }
+            }
+            .padding()
+            .navigationTitle("QR code")
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", role: .close) { dismiss() } } }
+        }
+    }
+
+    private static func code(for url: URL) -> UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(url.absoluteString.utf8)
+        filter.correctionLevel = "L"
+        guard let output = filter.outputImage, let image = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        return UIImage(cgImage: image)
+    }
+}
+
+/// Share the build as a link, a picture, text or a code.
 struct ShareMenu: View {
     @Environment(Store.self) private var store
+    @State private var showsCode = false
 
     var body: some View {
         if let report = store.report, let url = store.shareURL {
@@ -92,7 +135,10 @@ struct ShareMenu: View {
             Menu("Share", systemImage: "square.and.arrow.up") {
                 ShareLink(item: url) { Label("Link", systemImage: "link") }
                 ShareLink(item: picture, preview: SharePreview("\(name) build")) { Label("Picture", systemImage: "photo") }
+                ShareLink(item: picture.text(link: url)) { Label("Text", systemImage: "text.alignleft") }
+                Button("QR code", systemImage: "qrcode") { showsCode = true }
             }
+            .sheet(isPresented: $showsCode) { CodeSheet(url: url).presentationDetents([.medium, .large]).presentationBackground(Color.sheet) }
         }
     }
 }

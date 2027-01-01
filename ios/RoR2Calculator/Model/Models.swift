@@ -124,4 +124,27 @@ nonisolated struct Loot: Decodable, Hashable, Sendable { let survivor: String; l
 
 nonisolated struct Suggestion: Decodable, Identifiable, Hashable, Sendable { let id: String; let gain: Double; let converts: Bool }
 
-nonisolated struct SavedBuild: Codable, Identifiable, Hashable, Sendable { var id = UUID(); var name: String; var build: Build }
+nonisolated struct EliteTime: Decodable, Identifiable, Hashable, Sendable { let id, name: String; let ttk: Double? }
+nonisolated struct WhatIf: Decodable, Identifiable, Hashable, Sendable { let value: Int; let dps: Double; var id: Int { value } }
+nonisolated struct Printer: Decodable, Hashable, Sendable {
+    nonisolated struct Option: Decodable, Identifiable, Hashable, Sendable { let id: String; let build: Build; let dps: Double }
+    let count: Int
+    let now: Double
+    let options: [Option]
+}
+nonisolated struct Tip: Decodable, Identifiable, Hashable, Sendable { let id: Int; let icon, text: String }
+nonisolated struct Draft: Decodable, Hashable, Sendable { let build: Build; let offers: [[String]] }
+nonisolated struct DraftRival: Decodable, Hashable, Sendable { let picks: [String]; let dps: Double }
+nonisolated struct Starter: Decodable, Identifiable, Hashable, Sendable { let name, about: String; let build: Build; let dps: Double; var id: String { name } }
+
+nonisolated struct SavedBuild: Codable, Identifiable, Hashable, Sendable {
+    var id = UUID()
+    var name: String
+    var build: Build
+    // Optional, so builds saved before these existed still open.
+    var note: String?
+    var isPinned: Bool?
+}
+
+/// A file of saved builds, to keep safe or move to another device.
+nonisolated struct Backup: Codable, Sendable { var version = 1; var builds: [SavedBuild] }

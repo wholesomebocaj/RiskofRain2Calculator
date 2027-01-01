@@ -1,7 +1,9 @@
 import SwiftUI
 
 enum Tool: String, CaseIterable, Identifiable, Sendable {
-    case autoBuild, fakeRun, range, guess, scrap, survivors, bosses, clock, saved
+    case autoBuild, goal, scrap, printer, starters, timer, clock
+    case survivors, bosses, elites, whatIf, saved, duel
+    case range, draft, fakeRun, roulette, guess, nameItem
     var id: Self { self }
 
     var title: LocalizedStringResource {
@@ -15,6 +17,16 @@ enum Tool: String, CaseIterable, Identifiable, Sendable {
         case .bosses: "Boss times"
         case .clock: "Run clock"
         case .saved: "Build rankings"
+        case .goal: "Goal finder"
+        case .printer: "3D printer"
+        case .starters: "Starter builds"
+        case .timer: "Run timer"
+        case .elites: "Elite check"
+        case .whatIf: "What if?"
+        case .duel: "Build duel"
+        case .draft: "Draft"
+        case .roulette: "Run roulette"
+        case .nameItem: "Name that item"
         }
     }
     var about: LocalizedStringKey {
@@ -28,6 +40,16 @@ enum Tool: String, CaseIterable, Identifiable, Sendable {
         case .bosses: "How long every boss lasts against this build."
         case .clock: "What level enemies will be later in a run, and whether you'll keep up."
         case .saved: "Put your saved builds up against the same target."
+        case .goal: "How many more items until you can kill this in time."
+        case .printer: "What you'd gain by printing a whole tier into one item."
+        case .starters: "Eight ready-made builds, each around one idea."
+        case .timer: "Run it while you play. It knows what level the enemies are."
+        case .elites: "How much longer each kind of elite takes to kill."
+        case .whatIf: "See your damage at every level and against any crowd."
+        case .duel: "Two builds side by side, number by number."
+        case .draft: "Ten picks to beat the computer, with a new draft every day."
+        case .roulette: "Can't decide? Spin for a survivor, a difficulty and a rule."
+        case .nameItem: "Name the item from its outline."
         }
     }
     /// A picture from the game.
@@ -42,6 +64,16 @@ enum Tool: String, CaseIterable, Identifiable, Sendable {
         case .bosses: "enemies/mithrix"
         case .clock: "items/delicate-watch"
         case .saved: "items/war-horn"
+        case .goal: "items/crowbar"
+        case .printer: "items/substandard-duplicator"
+        case .starters: "items/bundle-of-fireworks"
+        case .timer: "items/chronobauble"
+        case .elites: "items/wake-of-vultures"
+        case .whatIf: "items/focused-convergence"
+        case .duel: "survivors/bandit"
+        case .draft: "items/bottled-chaos"
+        case .roulette: "items/eulogy-zero"
+        case .nameItem: "items/warped-echo"
         }
     }
 }
@@ -52,9 +84,10 @@ struct ToolsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 26) {
-                section("Plan", [.autoBuild, .scrap, .clock])
-                section("Compare", [.survivors, .bosses, .saved])
-                section("Mess about", [.range, .fakeRun, .guess])
+                section("Plan", [.autoBuild, .goal, .starters])
+                section("During a run", [.timer, .scrap, .printer, .clock])
+                section("Compare", [.survivors, .bosses, .elites, .whatIf, .saved, .duel])
+                section("Mess about", [.range, .draft, .fakeRun, .roulette, .guess, .nameItem])
             }
             .padding(.horizontal)
             .padding(.bottom, 24)
@@ -118,6 +151,16 @@ private struct ToolScreen: View {
                 case .bosses: BossesTool()
                 case .clock: ClockTool()
                 case .saved: SavedTool()
+                case .goal: GoalTool()
+                case .printer: PrinterTool()
+                case .starters: StartersTool()
+                case .timer: TimerTool()
+                case .elites: ElitesTool()
+                case .whatIf: WhatIfTool()
+                case .duel: DuelTool()
+                case .draft: DraftTool()
+                case .roulette: RouletteTool()
+                case .nameItem: NameItemTool()
                 }
             }
             .padding()

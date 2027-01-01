@@ -15,6 +15,7 @@ struct ResultsView: View {
 
 struct ResultsList: View {
     @Environment(Store.self) private var store
+    @State private var tips: [Tip] = []
 
     var body: some View {
         ScrollView {
@@ -25,6 +26,7 @@ struct ResultsList: View {
                         StatGrid(report: report)
                         Comparison(headline: report.headline)
                     }
+                    if !tips.isEmpty { TipsBlock(tips: tips) }
                     SuggestionsBlock()
                     SourcesBlock(report: report)
                     HitsBlock(report: report)
@@ -35,6 +37,10 @@ struct ResultsList: View {
             }
         }
         .screenBackground(store.build.survivor)
+        .task(id: store.build) {
+            guard let found = try? await store.lab.tips(store.build), !Task.isCancelled else { return }
+            withAnimation(.snappy) { tips = found }
+        }
     }
 }
 
@@ -69,6 +75,7 @@ private struct StatGrid: View {
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: statWidth), alignment: .topLeading)], alignment: .leading, spacing: 18) {
             Stat(name: "To kill", value: report.ttk?.seconds ?? "Never")
+            if let ttk = report.ttk { Stat(name: "Uses to kill", value: max(1, (ttk / report.cycle - 1e-9).rounded(.up)).damage) }
             if report.cycle < 1 { Stat(name: "Uses per second", value: (1 / report.cycle).damage) } else { Stat(name: "Between uses", value: report.cycle.seconds) }
             Stat(name: "Damage per use", value: report.perUse.damage)
             Stat(name: "Damage stat", value: report.damage.damage)
@@ -102,6 +109,26 @@ private struct Comparison: View {
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
+        }
+    }
+}
+
+/// Anything odd or easily missed about the build.
+private struct TipsBlock: View {
+    let tips: [Tip]
+
+    var body: some View {
+        Block("Worth knowing") {
+            VStack(spacing: 14) {
+                ForEach(tips) { tip in
+                    HStack(spacing: 12) {
+                        RowIcon(path: tip.icon, id: tip.icon)
+                        Text(tip.text).font(.subheadline)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .panel()
         }
     }
 }

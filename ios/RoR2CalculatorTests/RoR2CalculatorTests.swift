@@ -86,6 +86,40 @@ private func isClose(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= 1e-9 * ma
     #expect(abs(total / 100_000 / (report.headline * report.cycle) - 1) < 0.05)
 }
 
+@Test func timerCountsPausesAndKeepsGoing() throws {
+    let start = Date(timeIntervalSince1970: 1_000_000)
+    var timer = RunTimer()
+    timer.start(at: start)
+    timer.stages = 4
+    #expect(timer.enemyLevel(at: start.addingTimeInterval(1200)) == 13)
+    timer.pause(at: start.addingTimeInterval(1200))
+    #expect(timer.elapsed(at: start.addingTimeInterval(9999)) == 1200)
+    timer.start(at: start.addingTimeInterval(9999))
+    let reopened = try JSONDecoder().decode(RunTimer.self, from: JSONEncoder().encode(timer))
+    #expect(reopened.elapsed(at: start.addingTimeInterval(10_059)) == 1260)
+    #expect(RunTimer().name(at: start) == "Easy")
+}
+
+@Test func moreToolsAnswer() async throws {
+    let engine = Engine()
+    let build = Build(items: ["crowbar": 2, "medkit": 3, "kjaros-band": 1])
+    #expect(try await engine.eliteTimes(build).count == 7)
+    #expect(try await engine.whatIf(build, axis: "level").count == 99)
+    #expect(try await engine.whatIf(build, axis: "count").count == 30)
+    #expect(try await engine.printer(build, tier: "common").count == 5)
+    #expect(try await !engine.tips(build).isEmpty)
+    #expect(try await engine.starters().count == 8)
+    let draft = try await engine.draft(seed: 20_270_101, rounds: 10)
+    #expect(try await draft == engine.draft(seed: 20_270_101, rounds: 10))
+    #expect(try await engine.rival(draft).picks.count == 10)
+}
+
+@Test func buildsSavedByOlderVersionsStillOpen() throws {
+    let old = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Old","build":{"survivor":"loader","level":9,"items":{},"options":{},"conditions":{},"target":{"enemy":"beetle","level":1,"elite":"none","count":1,"health":"full"}}}]"#
+    let saved = try JSONDecoder().decode([SavedBuild].self, from: Data(old.utf8))
+    #expect(saved.first?.name == "Old" && saved.first?.note == nil && saved.first?.isPinned == nil)
+}
+
 @Test func linksRoundTripAndJunkIsRejected() async throws {
     let engine = Engine()
     var build = Build(survivor: "loader", level: 14, items: ["crowbar": 3], equipment: "royal-capacitor", skill: "charged-gauntlet")

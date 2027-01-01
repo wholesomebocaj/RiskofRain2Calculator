@@ -94,7 +94,7 @@ struct SavedTool: View {
             VStack(spacing: 2) {
                 ForEach(results) { entry in
                     Button { store.load(entry.build) } label: {
-                        RankRow(icon: "survivors/\(entry.build.survivor)", title: entry.name, detail: entry.summary.skillName + (entry.summary.ttk.map { ", kills in \($0.seconds)" } ?? ""), value: entry.summary.dps.damage, fraction: entry.summary.dps / top, color: .survivor(entry.build.survivor), isCurrent: entry.isCurrent)
+                        RankRow(icon: "survivors/\(entry.build.survivor)", title: entry.name, detail: entry.summary.skillName + (entry.summary.ttk.map { ", kills \($0.killPhrase)" } ?? ""), value: entry.summary.dps.damage, fraction: entry.summary.dps / top, color: .survivor(entry.build.survivor), isCurrent: entry.isCurrent)
                     }
                     .buttonStyle(TileButtonStyle())
                     .disabled(entry.isCurrent)

@@ -4,13 +4,28 @@ import SwiftUI
 
 /// A dark ground lit by the chosen survivor.
 struct Backdrop: View {
+    enum Style: String, CaseIterable, Identifiable {
+        case survivor, plain, black
+        var id: Self { self }
+        var name: LocalizedStringKey {
+            switch self {
+            case .survivor: "Survivor colour"
+            case .plain: "Plain"
+            case .black: "Black"
+            }
+        }
+    }
+
     let survivor: String
+    @AppStorage("background") private var style = Style.survivor
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.ground
-            LinearGradient(colors: [.survivor(survivor).opacity(0.30), .survivor(survivor).opacity(0.07), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: 520)
+            style == .black ? Color.black : Color.ground
+            if style == .survivor {
+                LinearGradient(colors: [.survivor(survivor).opacity(0.30), .survivor(survivor).opacity(0.07), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 520)
+            }
         }
         .ignoresSafeArea()
         .animation(.smooth(duration: 0.5), value: survivor)

@@ -12,6 +12,8 @@ final class Store {
     private(set) var isRanking = false
     private(set) var failure: String?
     private(set) var saved: [SavedBuild] = []
+    private(set) var favourites: Set<String> = []
+    var timer = RunTimer() { didSet { write(timer, "timer") } }
     private(set) var baseline: (name: String, dps: Double)?
     /// How much the last edit changed the headline number, shown for a moment afterwards.
     private(set) var change: Double?
@@ -36,6 +38,8 @@ final class Store {
         self.defaults = defaults
         build = Self.read(Build.self, "build", from: defaults) ?? Build()
         saved = Self.read([SavedBuild].self, "saved", from: defaults) ?? []
+        favourites = Self.read(Set<String>.self, "favourites", from: defaults) ?? []
+        timer = Self.read(RunTimer.self, "timer", from: defaults) ?? RunTimer()
     }
 
     func start() async {
@@ -86,6 +90,11 @@ final class Store {
     func clear() { edit { $0 = Self.cleared($0) } }
     var canClear: Bool { build != Self.cleared(build) }
     private static func cleared(_ build: Build) -> Build { Build(survivor: build.survivor, skill: build.skill) }
+    func setCount(_ id: String, to count: Int) { edit { $0.items[id] = Self.stack(count) } }
+    func toggleFavourite(_ id: String) {
+        favourites.formSymmetricDifference([id])
+        write(favourites, "favourites")
+    }
     func clearItems() { edit { $0.items = [:]; $0.equipment = nil } }
 
     private static func stack(_ n: Int) -> Int? { n > 0 ? min(n, 999) : nil }
@@ -175,20 +184,35 @@ final class Store {
     func name(ofSurvivor id: String) -> String { catalog.survivors.first { $0.id == id }?.name ?? "" }
 
     func save(as name: String) {
+        let old = saved.first { $0.name == name }
         saved.removeAll { $0.name == name }
-        saved.insert(SavedBuild(name: name, build: build), at: 0)
+        saved.insert(SavedBuild(name: name, build: build, note: old?.note, isPinned: old?.isPinned), at: 0)
         write(saved, "saved")
     }
-    func rename(_ id: SavedBuild.ID, to name: String) {
-        guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
-        saved[index].name = name
-        write(saved, "saved")
-    }
+    func rename(_ id: SavedBuild.ID, to name: String) { change(id) { $0.name = name } }
+    func setNote(_ id: SavedBuild.ID, to note: String) { change(id) { $0.note = note.isEmpty ? nil : note } }
+    func togglePin(_ id: SavedBuild.ID) { change(id) { $0.isPinned = $0.isPinned == true ? nil : true } }
     /// Puts the current build in place of a saved one, keeping its name.
-    func overwrite(_ id: SavedBuild.ID) {
+    func overwrite(_ id: SavedBuild.ID) { change(id) { $0.build = build } }
+    private func change(_ id: SavedBuild.ID, _ edit: (inout SavedBuild) -> Void) {
         guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
-        saved[index].build = build
+        edit(&saved[index])
         write(saved, "saved")
+    }
+
+    /// Adds the builds from a backup that aren't here already. Returns how many, or nil when the file isn't a backup.
+    func restore(_ data: Data) async -> Int? {
+        guard let backup = try? JSONDecoder().decode(Backup.self, from: data) else { return nil }
+        var added = 0
+        for var entry in backup.builds where !saved.contains(where: { $0.id == entry.id }) {
+            // The engine repairs anything odd in the file.
+            guard let checked = try? await lab.summary(entry.build) else { continue }
+            entry.build = checked.build
+            saved.append(entry)
+            added += 1
+        }
+        write(saved, "saved")
+        return added
     }
     func delete(_ ids: Set<SavedBuild.ID>) { saved.removeAll { ids.contains($0.id) }; write(saved, "saved") }
     func load(_ other: Build) { edit { $0 = other } }
