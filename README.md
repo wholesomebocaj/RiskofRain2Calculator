@@ -50,7 +50,9 @@ Every hit is assumed to connect and falloff is ignored. The page itself lists wh
 npm run bundle
 ```
 
-`npm test` fails if you forget. To run the app on your own phone, open the project in Xcode and choose your team under Signing & Capabilities.
+`npm test` fails if you forget. The Tools tab (auto-build, starter builds, 3D printer helper, rankings, the draft game and so on) and the tips on the Results tab get their answers from `tools/lab.js`, which the website doesn't use, so run it after changing that too. To run the app on your own phone, open the project in Xcode and choose your team under Signing & Capabilities.
+
+On iPad and an open iPhone Duo held sideways, the results sit beside the build. On the Duo the two columns meet at the fold. `ios/RoR2Calculator/Model/Panes.swift` decides the sizes.
 
 The app uses the same `icons` folder as the website, so it contains the game's artwork. To build it without, remove `icons` from the project in Xcode: items then fall back to the SF Symbols in `ios/RoR2Calculator/Model/Glyphs.swift`.
 

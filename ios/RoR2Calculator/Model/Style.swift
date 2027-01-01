@@ -63,6 +63,8 @@ extension Double {
     var percent: String { formatted(.percent.precision(.fractionLength(0...(abs(self) < 1 ? 1 : 0)))) }
     var signedPercent: String { formatted(.percent.precision(.fractionLength(0...(abs(self) < 1 ? 1 : 0))).sign(strategy: .always(includingZero: false))) }
     var multiplier: String { "×" + formatted(.number.precision(.fractionLength(0...2))) }
+    /// For the middle of a sentence: "kills it in 4.2 s", "kills it instantly".
+    var killPhrase: String { self < 0.05 ? "instantly" : self < 3600 ? "in \(seconds)" : "in over an hour" }
     var seconds: String {
         if self < 0.05 { return "Instant" }
         if self < 60 { return formatted(.number.precision(.fractionLength(1))) + " s" }

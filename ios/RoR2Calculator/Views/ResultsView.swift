@@ -1,8 +1,21 @@
 import SwiftUI
 
+/// The results on a page of their own, where there's no room to show them beside the build.
 struct ResultsView: View {
-    let showsUndo: Bool
+    var body: some View {
+        ResultsList()
+            .navigationTitle("Results")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar {
+                ToolbarItem { UndoButton() }
+                ToolbarItem { ShareMenu() }
+            }
+    }
+}
+
+struct ResultsList: View {
     @Environment(Store.self) private var store
+    @State private var tips: [Tip] = []
 
     var body: some View {
         ScrollView {
@@ -13,6 +26,7 @@ struct ResultsView: View {
                         StatGrid(report: report)
                         Comparison(headline: report.headline)
                     }
+                    if !tips.isEmpty { TipsBlock(tips: tips) }
                     SuggestionsBlock()
                     SourcesBlock(report: report)
                     HitsBlock(report: report)
@@ -23,11 +37,9 @@ struct ResultsView: View {
             }
         }
         .screenBackground(store.build.survivor)
-        .navigationTitle("Results")
-        .toolbarTitleDisplayMode(.inlineLarge)
-        .toolbar {
-            if showsUndo { ToolbarItem { UndoButton() } }
-            if let url = store.shareURL { ToolbarItem { ShareLink(item: url) } }
+        .task(id: store.build) {
+            guard let found = try? await store.lab.tips(store.build), !Task.isCancelled else { return }
+            withAnimation(.snappy) { tips = found }
         }
     }
 }
@@ -50,6 +62,7 @@ private struct Headline: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
+        .overlay(alignment: .bottomTrailing) { ChangeBadge() }
         .animation(.snappy, value: report.headline)
         .accessibilityElement(children: .combine)
     }
@@ -62,6 +75,7 @@ private struct StatGrid: View {
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: statWidth), alignment: .topLeading)], alignment: .leading, spacing: 18) {
             Stat(name: "To kill", value: report.ttk?.seconds ?? "Never")
+            if let ttk = report.ttk { Stat(name: "Uses to kill", value: max(1, (ttk / report.cycle - 1e-9).rounded(.up)).damage) }
             if report.cycle < 1 { Stat(name: "Uses per second", value: (1 / report.cycle).damage) } else { Stat(name: "Between uses", value: report.cycle.seconds) }
             Stat(name: "Damage per use", value: report.perUse.damage)
             Stat(name: "Damage stat", value: report.damage.damage)
@@ -99,15 +113,45 @@ private struct Comparison: View {
     }
 }
 
+/// Anything odd or easily missed about the build.
+private struct TipsBlock: View {
+    let tips: [Tip]
+
+    var body: some View {
+        Block("Worth knowing") {
+            VStack(spacing: 14) {
+                ForEach(tips) { tip in
+                    HStack(spacing: 12) {
+                        RowIcon(path: tip.icon, id: tip.icon)
+                        Text(tip.text).font(.subheadline)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .panel()
+        }
+    }
+}
+
 private struct SuggestionsBlock: View {
     @Environment(Store.self) private var store
     @AppStorage("suggestsRareTiers") private var includesRare = false
+    @AppStorage("suggestedTier") private var tierName = ""
 
     var body: some View {
-        let list = store.suggestions.filter { includesRare || !["meal", "hallowed"].contains(store.catalog.itemsByID[$0.id]?.rarity) }.prefix(12)
+        let list = store.suggestions.filter { suggestion in
+            let rarity = store.catalog.itemsByID[suggestion.id]?.rarity ?? ""
+            return tierName.isEmpty ? includesRare || !["meal", "hallowed"].contains(rarity) : rarity == tierName
+        }.prefix(12)
         Block(title: "Best next item") {
             if store.isRanking { ProgressView().controlSize(.small) }
-            Menu("Options", systemImage: "ellipsis") { Toggle("Include meals and Hallowed items", isOn: $includesRare) }
+            Menu("Options", systemImage: tierName.isEmpty ? "ellipsis" : "line.3.horizontal.decrease.circle.fill") {
+                Picker("Show", selection: $tierName) {
+                    Text("Every tier").tag("")
+                    ForEach(Tier.allCases) { Text($0.name).tag($0.rawValue) }
+                }
+                if tierName.isEmpty { Toggle("Include meals and Hallowed items", isOn: $includesRare) }
+            }
                 .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 32).contentShape(.rect)
         } content: {
             ScrollView(.horizontal) {
@@ -124,7 +168,7 @@ private struct SuggestionsBlock: View {
             .padding(.horizontal, -16)
             .opacity(store.isRanking ? 0.5 : 1)
             .animation(.snappy, value: store.suggestions)
-            Footnote("What one more would add to this build. Tap to pick it up.")
+            Footnote(list.isEmpty && !store.isRanking ? "Nothing here would add damage to this build." : "What one more would add to this build. Tap to pick it up.")
         }
     }
 }
