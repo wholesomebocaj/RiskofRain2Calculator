@@ -1,0 +1,216 @@
+import SwiftUI
+
+enum Tool: String, CaseIterable, Identifiable, Sendable {
+    case autoBuild, fakeRun, range, guess, scrap, survivors, bosses, clock, saved
+    var id: Self { self }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .autoBuild: "Auto-build"
+        case .fakeRun: "Fake run"
+        case .range: "Shooting range"
+        case .guess: "Which is better?"
+        case .scrap: "Scrap helper"
+        case .survivors: "Survivor ranking"
+        case .bosses: "Boss times"
+        case .clock: "Run clock"
+        case .saved: "Build rankings"
+        }
+    }
+    var about: LocalizedStringKey {
+        switch self {
+        case .autoBuild: "Find the strongest items for this skill, one pickup at a time."
+        case .fakeRun: "Open a run's worth of chests with the real odds and see what you get."
+        case .range: "Hit something and watch the numbers fly."
+        case .guess: "Two items, one pick. How long can you keep a streak?"
+        case .scrap: "See which items do the work and which to feed to a scrapper."
+        case .survivors: "Hand these items to everyone and see who does the most with them."
+        case .bosses: "How long every boss lasts against this build."
+        case .clock: "What level enemies will be later in a run, and whether you'll keep up."
+        case .saved: "Put your saved builds up against the same target."
+        }
+    }
+    /// A picture from the game.
+    var art: String {
+        switch self {
+        case .autoBuild: "items/brilliant-behemoth"
+        case .fakeRun: "items/57-leaf-clover"
+        case .range: "enemies/beetle"
+        case .guess: "items/chance-doll"
+        case .scrap: "items/rusted-key"
+        case .survivors: "survivors/mercenary"
+        case .bosses: "enemies/mithrix"
+        case .clock: "items/delicate-watch"
+        case .saved: "items/war-horn"
+        }
+    }
+}
+
+struct ToolsView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 26) {
+                section("Plan", [.autoBuild, .scrap, .clock])
+                section("Compare", [.survivors, .bosses, .saved])
+                section("Mess about", [.range, .fakeRun, .guess])
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 24)
+        }
+        .screenBackground(store.build.survivor)
+        .navigationTitle("Tools")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar {
+            ToolbarItemGroup {
+                UndoButton()
+                SettingsButton()
+            }
+        }
+        .navigationDestination(for: Tool.self) { ToolScreen(tool: $0) }
+    }
+
+    private func section(_ title: LocalizedStringKey, _ tools: [Tool]) -> some View {
+        Block(title) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 10)], spacing: 10) {
+                ForEach(tools) { ToolCard(tool: $0) }
+            }
+        }
+    }
+}
+
+private struct ToolCard: View {
+    let tool: Tool
+
+    var body: some View {
+        NavigationLink(value: tool) {
+            HStack(spacing: 14) {
+                GameArt(path: tool.art).frame(width: 52, height: 52).clipShape(.rect(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tool.title).display(.title3)
+                    Text(tool.about).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            .panel(padding: 14)
+            .contentShape(.rect)
+        }
+        .buttonStyle(TileButtonStyle())
+    }
+}
+
+private struct ToolScreen: View {
+    let tool: Tool
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                switch tool {
+                case .autoBuild: AutoBuildTool()
+                case .fakeRun: FakeRunTool()
+                case .range: RangeTool()
+                case .guess: GuessTool()
+                case .scrap: ScrapTool()
+                case .survivors: SurvivorsTool()
+                case .bosses: BossesTool()
+                case .clock: ClockTool()
+                case .saved: SavedTool()
+                }
+            }
+            .padding()
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
+        }
+        .screenBackground(store.build.survivor)
+        .navigationTitle(Text(tool.title))
+        .toolbarTitleDisplayMode(.inline)
+        .toolbar { UndoButton() }
+    }
+}
+
+// MARK: Shared pieces
+
+/// Which build a tool is talking about.
+struct BuildLine: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        HStack(spacing: 12) {
+            GameArt(path: "survivors/\(store.build.survivor)").frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(store.name(ofSurvivor: store.build.survivor)), \(store.report?.skillName ?? "")").font(.subheadline.weight(.semibold))
+                Text("^[\(store.build.itemCount) item](inflect: true), level \(store.build.level)").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("\((store.report?.headline ?? 0).damage) DPS").display(.title3).monospacedDigit().foregroundStyle(.tint).contentTransition(.numericText())
+        }
+        .panel(padding: 12)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A line in a ranking: picture, name, number and a bar.
+struct RankRow: View {
+    let icon: String
+    let title: String
+    let detail: String?
+    let value: String
+    let fraction: Double
+    let color: Color
+    var isCurrent = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            GameArt(path: icon).frame(width: 42, height: 42).clipShape(.rect(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title).fontWeight(isCurrent ? .bold : .regular)
+                        if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    Text(value).display(.headline).monospacedDigit()
+                }
+                Bar(fraction: fraction)
+            }
+        }
+        .tint(color)
+        .padding(10)
+        .background(.white.opacity(isCurrent ? 0.09 : 0), in: .rect(cornerRadius: 14))
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
+
+/// Items with their counts, in the order given.
+struct ItemPile: View {
+    let items: [(item: Catalog.Item, count: Int)]
+    @ScaledMetric private var tile = 46.0
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: tile), spacing: 9)], alignment: .leading, spacing: 11) {
+            ForEach(items, id: \.item.id) { entry in
+                ItemArt(id: entry.item.id, name: entry.item.name, color: entry.item.color, size: tile)
+                    .overlay(alignment: .bottomTrailing) { if entry.count > 1 { CountBadge(count: entry.count, color: entry.item.color).offset(x: 4, y: 4) } }
+                    .accessibilityElement()
+                    .accessibilityLabel("\(entry.item.name), \(entry.count)")
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+    }
+}
+
+struct WideButton: View {
+    let title: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Text(title).fontWeight(.semibold).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 36) }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+    }
+}

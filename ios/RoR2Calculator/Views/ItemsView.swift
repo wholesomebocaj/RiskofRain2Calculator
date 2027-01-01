@@ -6,7 +6,13 @@ struct ItemsView: View {
     @State private var search = ""
     @State private var tier: Tier?
     @AppStorage("showsEveryItem") private var showsEveryItem = false
+    @AppStorage("sortsItemsByGain") private var sortsByGain = false
     @State private var detail: Catalog.Item?
+    /// Each item's gain when the list was last put in order. Kept still while you tap, so tiles don't move under your finger.
+    @State private var order: [String: Double] = [:]
+    @State private var needsOrder = true
+
+    private struct Situation: Equatable { let survivor: String; let skill: String?; let target: Build.Target; let sortsByGain: Bool }
 
     var body: some View {
         // Shown on each tile, so the grid itself says what's worth picking up.
@@ -15,8 +21,13 @@ struct ItemsView: View {
             LazyVStack(alignment: .leading, spacing: 24) {
                 Inventory(detail: $detail)
                 TierFilter(selection: $tier)
-                ForEach(sections, id: \.tier) { section in
-                    ItemGrid(tier: section.tier, items: section.items, gains: gains, detail: $detail)
+                if sortsByGain {
+                    let items = sections.flatMap(\.items).sorted { (order[$0.id] ?? 0, $1.name) > (order[$1.id] ?? 0, $0.name) }
+                    if !items.isEmpty { ItemGrid(title: "Best first", color: .white, items: items, gains: gains, detail: $detail) }
+                } else {
+                    ForEach(sections, id: \.tier) { section in
+                        ItemGrid(title: section.tier.name, color: section.tier.color, items: section.items, gains: gains, detail: $detail)
+                    }
                 }
                 if tier == nil { EquipmentGrid(search: search) }
                 if sections.isEmpty { ContentUnavailableView.search(text: search) }
@@ -28,10 +39,17 @@ struct ItemsView: View {
         .navigationTitle("Items")
         .toolbarTitleDisplayMode(.inlineLarge)
         .searchable(text: $search, prompt: "Name or effect")
+        .onChange(of: Situation(survivor: store.build.survivor, skill: store.build.skill, target: store.build.target, sortsByGain: sortsByGain)) {
+            needsOrder = true
+            putInOrder()
+        }
+        .onChange(of: store.isRanking, initial: true) { putInOrder() }
         .toolbar {
             ToolbarItem { UndoButton() }
             ToolbarItem {
                 Menu("More", systemImage: "ellipsis") {
+                    Toggle("Best for this build first", isOn: $sortsByGain)
+                    if sortsByGain { Button("Sort again", systemImage: "arrow.up.arrow.down") { needsOrder = true; putInOrder() } }
                     Toggle("Show items with no effect on damage", isOn: $showsEveryItem)
                     Button("Clear items", systemImage: "trash", role: .destructive) { store.clearItems() }
                         .disabled(store.build.items.isEmpty && store.build.equipment == nil)
@@ -39,6 +57,12 @@ struct ItemsView: View {
             }
         }
         .sheet(item: $detail) { ItemDetail(item: $0).presentationDetents([.fraction(0.72), .large]).presentationBackground(Color.sheet) }
+    }
+
+    private func putInOrder() {
+        guard needsOrder, !store.isRanking, !store.suggestions.isEmpty else { return }
+        needsOrder = false
+        withAnimation(.snappy) { order = Dictionary(store.suggestions.map { ($0.id, $0.gain) }, uniquingKeysWith: { a, _ in a }) }
     }
 
     private var sections: [(tier: Tier, items: [Catalog.Item])] {
@@ -125,7 +149,8 @@ private struct TierFilter: View {
 }
 
 private struct ItemGrid: View {
-    let tier: Tier
+    let title: LocalizedStringKey
+    let color: Color
     let items: [Catalog.Item]
     let gains: [String: Double]
     @Binding var detail: Catalog.Item?
@@ -134,10 +159,10 @@ private struct ItemGrid: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(tier.name).display(.title3).foregroundStyle(tier.color).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
+            Text(title).display(.title3).foregroundStyle(color).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: 8, alignment: .top)], spacing: 14) {
                 ForEach(items) { item in
-                    ItemTile(item: item, color: tier.color, count: store.build.items[item.id] ?? 0, gain: gains[item.id]) { store.add(item.id, $0) } showDetail: { detail = item }
+                    ItemTile(item: item, color: item.color, count: store.build.items[item.id] ?? 0, gain: gains[item.id]) { store.add(item.id, $0) } showDetail: { detail = item }
                 }
             }
         }

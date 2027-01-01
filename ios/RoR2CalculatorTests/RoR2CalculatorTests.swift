@@ -37,6 +37,7 @@ private func isClose(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= 1e-9 * ma
             paths += try await engine.evaluate(Build(survivor: survivor.id, items: items, skill: nil)).skills.map(\.icon)
         }
     }
+    paths += Tool.allCases.map(\.art)
     for path in Set(paths) { #expect(GameIcon.image(path) != nil, "\(path)") }
 }
 
@@ -45,6 +46,44 @@ private func isClose(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= 1e-9 * ma
     let alternates = try #require(icons["CFBundleAlternateIcons"] as? [String: Any])
     #expect(Set(alternates.keys) == Set(AppIcon.allCases.compactMap(\.alternateName)))
     for icon in AppIcon.allCases { #expect(UIImage(named: icon.preview) != nil, "\(icon.rawValue)") }
+}
+
+@Test func panesFitTheScreenAndMeetAtTheFold() {
+    for width in stride(from: 616.0, through: 1400, by: 1) {
+        let panes = Panes(width: width)
+        #expect(abs(panes.page + panes.gap + panes.results - width) < 0.001 && panes.results >= 320 && panes.results <= 420)
+    }
+    // An open iPhone Duo on its side: 951 points, less the 84 the bars take from one edge.
+    let flat = Panes(width: 867, fold: CGRect(x: 455.5, y: 0, width: 40, height: 600))
+    #expect(flat.page == 475 && flat.gap == 1 && flat.results == 391)
+    let folded = Panes(width: 867, fold: CGRect(x: 455.5, y: 0, width: 40, height: 600), isFolded: true)
+    #expect(folded.page == 455.5 && folded.gap == 40 && folded.results == 371.5)
+    #expect(Panes(width: 867, fold: CGRect(x: 0, y: 300, width: 867, height: 40), isFolded: true) == Panes(width: 867), "a fold across the screen doesn't move the columns")
+}
+
+@Test func runClockFollowsTheWiki() {
+    #expect(RunClock().enemyLevel == 13)   // Rainstorm, alone, 20 minutes and 4 stages in
+    #expect(RunClock(players: 4, minutes: 0).enemyLevel == 1)
+    #expect(RunClock(difficulty: .monsoon, minutes: 90).enemyLevel == 99)
+}
+
+@Test func toolsAnswerAndTheRangeAveragesOut() async throws {
+    let engine = Engine()
+    let build = Build(level: 14, items: ["atg-missile-mk-1": 3, "sticky-bomb": 4, "lens-makers-glasses": 6, "medkit": 1], skill: "double-tap")
+    let report = try await engine.evaluate(build)
+    #expect(try await isClose(engine.summary(build).dps, report.headline))
+    let pick = try #require(try await engine.pick(build, tiers: ["common"]))
+    #expect(pick.dps > report.headline && pick.build.itemCount == build.itemCount + 1)
+    #expect(try await engine.pick(build, tiers: []) == nil)
+    #expect(try await engine.best(build, survivor: "loader").dps > 0)
+    #expect(try await engine.bossTimes(build).count > 20)
+    #expect(try await engine.worth(build).first { $0.id == "medkit" }?.one == 0)
+    #expect(try await engine.killTimes(build, levels: [1, 50]).count == 2)
+    #expect(try await engine.loot(seed: -5, stages: 2, chests: 3).found.count == 8)
+    let volley = Volley(report)
+    var generator = SystemRandomNumberGenerator(), total = 0.0
+    for _ in 0..<100_000 { total += volley.roll(using: &generator).reduce(0) { $0 + $1.amount } }
+    #expect(abs(total / 100_000 / (report.headline * report.cycle) - 1) < 0.05)
 }
 
 @Test func linksRoundTripAndJunkIsRejected() async throws {
@@ -78,6 +117,9 @@ private func isClose(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= 1e-9 * ma
     #expect(store.build == Build(survivor: "loader", skill: "charged-gauntlet") && !store.canClear)
     store.undo()
     #expect(store.build == before && store.canClear, "clearing can be undone")
+    store.redo()
+    #expect(!store.canClear && !store.canRedo, "redo clears it again")
+    store.undo()
     store.save(as: "Test")
     #expect(Store(defaults: defaults).saved.map(\.name) == ["Test"])
     try await wait { !store.isRanking && !store.suggestions.isEmpty && !store.skillDPS.isEmpty }

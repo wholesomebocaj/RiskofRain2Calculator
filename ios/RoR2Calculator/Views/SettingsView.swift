@@ -49,6 +49,8 @@ struct SettingsView: View {
                 Block("Privacy") { Text("Your builds stay on this device. The app collects nothing.").panel() }
             }
             .padding()
+            .frame(maxWidth: 700)   // a comfortable line length on iPad
+            .frame(maxWidth: .infinity)
         }
         .screenBackground(store.build.survivor)
         .navigationTitle("Settings")

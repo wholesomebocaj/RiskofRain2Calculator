@@ -5,6 +5,7 @@ struct SavedView: View {
     @State private var isNaming = false
     @State private var name = ""
     @State private var linkFailed = false
+    @State private var renaming: SavedBuild?
 
     var body: some View {
         // A List, so builds can be swiped away.
@@ -27,7 +28,13 @@ struct SavedView: View {
                     ContentUnavailableView("No saved builds", systemImage: "bookmark", description: Text("Save one to come back to it later.")).padding(.vertical, 30)
                 }
                 ForEach(store.saved) { saved in
-                    Button { store.load(saved.build) } label: { SavedCard(saved: saved) }.buttonStyle(TileButtonStyle())
+                    Button { store.load(saved.build) } label: { SavedCard(saved: saved) }
+                        .buttonStyle(TileButtonStyle())
+                        .contextMenu {
+                            Button("Rename", systemImage: "pencil") { name = saved.name; renaming = saved }
+                            Button("Replace with your build now", systemImage: "arrow.triangle.2.circlepath") { store.overwrite(saved.id) }
+                            Button("Delete", systemImage: "trash", role: .destructive) { store.delete([saved.id]) }
+                        }
                 }
                 .onDelete { offsets in store.delete(Set(offsets.map { store.saved[$0].id })) }
             }
@@ -51,6 +58,14 @@ struct SavedView: View {
                 if !trimmed.isEmpty { store.save(as: trimmed) }
             }
         } message: { Text("Using an existing name replaces that build.") }
+        .alert("Rename this build", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { saved in
+            TextField("Name", text: $name)
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") {
+                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { store.rename(saved.id, to: trimmed) }
+            }
+        }
         .alert("That isn't a build link", isPresented: $linkFailed) {} message: { Text("Copy a link from the calculator's website, then paste it here.") }
     }
 }
@@ -58,6 +73,7 @@ struct SavedView: View {
 private struct SavedCard: View {
     let saved: SavedBuild
     @Environment(Store.self) private var store
+    @State private var summary: Summary?
 
     var body: some View {
         let color = Color.survivor(saved.build.survivor)
@@ -66,6 +82,7 @@ private struct SavedCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(saved.name).display(.title2)
                 Text("\(store.name(ofSurvivor: saved.build.survivor)), level \(saved.build.level)").font(.subheadline).foregroundStyle(.secondary)
+                Text(summary.map { "\($0.dps.damage) DPS" } ?? " ").display(.title3).monospacedDigit().foregroundStyle(color)
             }
             if items.isEmpty {
                 Text("No items").font(.subheadline).foregroundStyle(.secondary)
@@ -84,6 +101,7 @@ private struct SavedCard: View {
         .clipShape(.rect(cornerRadius: 20))
         .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.09)) }
         .contentShape(.rect)
+        .task(id: saved.build) { summary = try? await store.lab.summary(saved.build) }
         .accessibilityElement(children: .combine)
     }
 }

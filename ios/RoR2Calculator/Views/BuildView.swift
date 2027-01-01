@@ -51,6 +51,8 @@ private struct Hero: View {
                 .font(.system(size: numberSize, weight: .black)).fontWidth(.condensed).monospacedDigit()
                 .foregroundStyle(.tint).lineLimit(1).minimumScaleFactor(0.5)
                 .contentTransition(.numericText())
+                // An overlay, so it never pushes the page around.
+                .overlay(alignment: .topLeading) { ChangeBadge().fixedSize().offset(y: -12) }
             Text(caption).font(.subheadline).foregroundStyle(.white.opacity(0.75))
         }
         .padding(.trailing, textSize.isAccessibilitySize ? 0 : 150)   // room for the portrait

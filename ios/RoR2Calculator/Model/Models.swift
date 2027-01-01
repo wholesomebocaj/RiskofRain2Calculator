@@ -114,6 +114,14 @@ nonisolated struct Report: Decodable, Sendable {
     var headline: Double { enemies > 1 ? groupDps : dps }
 }
 
+/// Answers from tools/lab.js.
+nonisolated struct Pick: Decodable, Hashable, Sendable { let id: String; let build: Build; let dps: Double; let ttk: Double? }
+nonisolated struct Summary: Decodable, Hashable, Sendable { let build: Build; let dps: Double; let ttk: Double?; let skillName: String }
+nonisolated struct SurvivorBest: Decodable, Identifiable, Hashable, Sendable { let id, skill, skillName, icon: String; let dps: Double }
+nonisolated struct BossTime: Decodable, Identifiable, Hashable, Sendable { let id, name: String; let ttk: Double? }
+nonisolated struct Worth: Decodable, Identifiable, Hashable, Sendable { let id: String; let count: Int; let one, all: Double }
+nonisolated struct Loot: Decodable, Hashable, Sendable { let survivor: String; let found: [String] }
+
 nonisolated struct Suggestion: Decodable, Identifiable, Hashable, Sendable { let id: String; let gain: Double; let converts: Bool }
 
 nonisolated struct SavedBuild: Codable, Identifiable, Hashable, Sendable { var id = UUID(); var name: String; var build: Build }

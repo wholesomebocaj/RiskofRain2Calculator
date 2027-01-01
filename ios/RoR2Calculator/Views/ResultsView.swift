@@ -1,7 +1,19 @@
 import SwiftUI
 
+/// The results on a page of their own, where there's no room to show them beside the build.
 struct ResultsView: View {
-    let showsUndo: Bool
+    var body: some View {
+        ResultsList()
+            .navigationTitle("Results")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar {
+                ToolbarItem { UndoButton() }
+                ToolbarItem { ShareMenu() }
+            }
+    }
+}
+
+struct ResultsList: View {
     @Environment(Store.self) private var store
 
     var body: some View {
@@ -23,12 +35,6 @@ struct ResultsView: View {
             }
         }
         .screenBackground(store.build.survivor)
-        .navigationTitle("Results")
-        .toolbarTitleDisplayMode(.inlineLarge)
-        .toolbar {
-            if showsUndo { ToolbarItem { UndoButton() } }
-            if let url = store.shareURL { ToolbarItem { ShareLink(item: url) } }
-        }
     }
 }
 
@@ -50,6 +56,7 @@ private struct Headline: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
+        .overlay(alignment: .bottomTrailing) { ChangeBadge() }
         .animation(.snappy, value: report.headline)
         .accessibilityElement(children: .combine)
     }

@@ -13,6 +13,17 @@ actor Engine {
     func curve(_ build: Build, item: String) throws -> [Double] { try decode(call("curve", json(build), item)) }
     func dps(_ build: Build, skill: String) throws -> Double { try call("skillDps", json(build), skill).toDouble() }
 
+    // MARK: Tools
+
+    /// Nil when no item from these tiers would help.
+    func pick(_ build: Build, tiers: [String]) throws -> Pick? { try decode(call("pick", json(build), tiers.joined(separator: ","))) }
+    func summary(_ build: Build) throws -> Summary { try decode(call("summary", json(build))) }
+    func best(_ build: Build, survivor: String) throws -> SurvivorBest { try decode(call("survivorBest", json(build), survivor)) }
+    func bossTimes(_ build: Build) throws -> [BossTime] { try decode(call("bossTimes", json(build))) }
+    func worth(_ build: Build) throws -> [Worth] { try decode(call("worth", json(build))) }
+    func killTimes(_ build: Build, levels: [Int]) throws -> [Double?] { try decode(call("killTimes", json(build), String(decoding: JSONEncoder().encode(levels), as: UTF8.self))) }
+    func loot(seed: Int32, stages: Int, chests: Int) throws -> Loot { try decode(call("loot", seed, stages, chests)) }
+
     /// Reads the part after `#` in a website link. Nil when it isn't a build.
     func decodeLink(_ fragment: String) throws -> Build? {
         let value = try call("decode", fragment)

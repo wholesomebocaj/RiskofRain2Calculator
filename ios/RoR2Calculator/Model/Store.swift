@@ -13,17 +13,24 @@ final class Store {
     private(set) var failure: String?
     private(set) var saved: [SavedBuild] = []
     private(set) var baseline: (name: String, dps: Double)?
+    /// How much the last edit changed the headline number, shown for a moment afterwards.
+    private(set) var change: Double?
     private var undoStack: [Build] = []
+    private var redoStack: [Build] = []
 
     // Two engines, so a slow ranking never holds up the main numbers.
     @ObservationIgnored private let live = Engine()
     @ObservationIgnored private let background = Engine()
+    /// For the Tools tab, which can ask long questions.
+    @ObservationIgnored let lab = Engine()
+    @ObservationIgnored private var changeTask: Task<Void, Never>?
     @ObservationIgnored private var isEvaluating = false
     @ObservationIgnored private var adviceTask: Task<Void, Never>?
     @ObservationIgnored private var lastSliderID: String?
     @ObservationIgnored private let defaults: UserDefaults
 
     var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -47,6 +54,7 @@ final class Store {
         change(&next)
         guard next != build else { return }
         if slider == nil || slider != lastSliderID { undoStack = undoStack.suffix(99) + [build] }
+        redoStack = []
         lastSliderID = slider
         build = next
         recalculate()
@@ -54,8 +62,17 @@ final class Store {
 
     func undo() {
         guard let last = undoStack.popLast() else { return }
+        redoStack.append(build)
         lastSliderID = nil
         build = last
+        recalculate()
+    }
+
+    func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(build)
+        lastSliderID = nil
+        build = next
         recalculate()
     }
 
@@ -90,6 +107,7 @@ final class Store {
                     let result = try await live.evaluate(input)
                     guard input == build else { continue }
                     build = result.build   // the engine repairs builds, e.g. void items corrupting others
+                    showChange(from: report, to: result)
                     report = result
                     failure = nil
                 } catch {
@@ -102,6 +120,21 @@ final class Store {
             }
             write(build, "build")
             advise()
+        }
+    }
+
+    /// Only for edits that keep the same survivor, skill and target, so the two numbers are comparable.
+    private func showChange(from old: Report?, to new: Report) {
+        changeTask?.cancel()
+        change = nil
+        guard let old, lastSliderID == nil, old.headline > 0, old.build != new.build,
+              old.build.survivor == new.build.survivor, old.build.skill == new.build.skill, old.build.target == new.build.target else { return }
+        let difference = new.headline / old.headline - 1
+        guard abs(difference) >= 0.0005 else { return }
+        change = difference
+        changeTask = Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { change = nil }
         }
     }
 
@@ -144,6 +177,17 @@ final class Store {
     func save(as name: String) {
         saved.removeAll { $0.name == name }
         saved.insert(SavedBuild(name: name, build: build), at: 0)
+        write(saved, "saved")
+    }
+    func rename(_ id: SavedBuild.ID, to name: String) {
+        guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
+        saved[index].name = name
+        write(saved, "saved")
+    }
+    /// Puts the current build in place of a saved one, keeping its name.
+    func overwrite(_ id: SavedBuild.ID) {
+        guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
+        saved[index].build = build
         write(saved, "saved")
     }
     func delete(_ ids: Set<SavedBuild.ID>) { saved.removeAll { ids.contains($0.id) }; write(saved, "saved") }

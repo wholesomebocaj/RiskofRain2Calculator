@@ -7,7 +7,7 @@ import { normalise, encodeBuild, decodeBuild } from '../js/state.js';
 
 const SOURCE_NAMES = { bleed: 'Bleed', burn: 'Burn', poison: 'Poison', blight: 'Blight', hemorrhage: 'Hemorrhage' };
 const itemNames = Object.fromEntries(ITEMS.map(i => [i.id, i.name]));
-const metric = r => (r.enemies > 1 ? r.groupDps : r.dps);
+export const metric = r => (r.enemies > 1 ? r.groupDps : r.dps);
 const finite = v => (Number.isFinite(v) ? v : null);
 
 const describe = (def, value) => {
@@ -26,7 +26,7 @@ export function catalog() {
   });
 }
 
-const skillIcon = x => `${x.slot === 'equipment' ? 'equipment' : 'skills'}/${x.icon || x.id}`;
+export const skillIcon = x => `${x.slot === 'equipment' ? 'equipment' : 'skills'}/${x.icon || x.id}`;
 const conditionIcon = (c, build) => {
   const item = Object.keys(build.items).find(id => c.held({ [id]: 1 }, null));
   return item ? `items/${item}` : `equipment/${build.equipment}`;
