@@ -86,21 +86,21 @@ private struct BackupBlock: View {
     @State private var message: LocalizedStringKey?
 
     var body: some View {
-        Block("Saved builds") {
+        Block("Backup") {
             VStack(alignment: .leading, spacing: 14) {
-                ShareLink(item: BackupFile(backup: Backup(builds: store.saved)), preview: SharePreview("RoR2 builds")) { Label("Back up to a file", systemImage: "square.and.arrow.up") }
-                    .disabled(store.saved.isEmpty)
+                ShareLink(item: BackupFile(backup: Backup(builds: store.saved, runs: store.runs)), preview: SharePreview("RoR2 backup")) { Label("Back up to a file", systemImage: "square.and.arrow.up") }
+                    .disabled(store.saved.isEmpty && store.runs.isEmpty)
                 Divider()
                 Button("Bring back from a file", systemImage: "square.and.arrow.down") { isOpening = true }
             }
             .panel()
-            Footnote("Bringing builds back adds any you don't already have. It never replaces or deletes one.")
+            Footnote("The file holds your saved builds and your run log. Bringing it back adds what you don't already have, and never replaces or deletes anything.")
         }
         .fileImporter(isPresented: $isOpening, allowedContentTypes: [.json]) { result in
             guard case .success(let url) = result else { return }
             Task { await open(url) }
         }
-        .alert("Saved builds", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } }), presenting: message) { _ in } message: { Text($0) }
+        .alert("Backup", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } }), presenting: message) { _ in } message: { Text($0) }
     }
 
     private func open(_ url: URL) async {
@@ -110,14 +110,14 @@ private struct BackupBlock: View {
             message = "That file isn't a backup from this app."
             return
         }
-        message = added == 0 ? "You already have every build in that file." : "Added ^[\(added) build](inflect: true)."
+        message = added == (0, 0) ? "You already have everything in that file." : "Added ^[\(added.builds) build](inflect: true) and ^[\(added.runs) run](inflect: true)."
     }
 }
 
 private struct BackupFile: Transferable {
     let backup: Backup
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .json) { try JSONEncoder().encode($0.backup) }.suggestedFileName("RoR2 builds.json")
+        DataRepresentation(exportedContentType: .json) { try JSONEncoder().encode($0.backup) }.suggestedFileName("RoR2 backup.json")
     }
 }
 

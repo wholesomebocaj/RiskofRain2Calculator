@@ -137,6 +137,23 @@ nonisolated struct Draft: Decodable, Hashable, Sendable { let build: Build; let 
 nonisolated struct DraftRival: Decodable, Hashable, Sendable { let picks: [String]; let dps: Double }
 nonisolated struct Starter: Decodable, Identifiable, Hashable, Sendable { let name, about: String; let build: Build; let dps: Double; var id: String { name } }
 
+nonisolated struct Toughness: Decodable, Hashable, Sendable {
+    nonisolated struct Options: Encodable, Hashable, Sendable {
+        /// Nothing has hit you for seven seconds.
+        var rested = false
+        var sprinting = false
+        /// How strong the attack is: 1 is 100% damage.
+        var strength = 1.0
+    }
+    nonisolated struct Gain: Decodable, Identifiable, Hashable, Sendable { let id: String; let gain: Double }
+    let health, shield, armor, regen, block, plates, hit, taken, hits: Double
+    let better: [Gain]
+}
+nonisolated struct EnemyFacts: Decodable, Identifiable, Hashable, Sendable { let id, name: String; let boss: Bool; let health, armor, damage: Double }
+nonisolated struct SurvivorFacts: Decodable, Identifiable, Hashable, Sendable { let id, name: String; let health, regen, damage, armor, speed: Double }
+nonisolated struct ChestOdds: Decodable, Hashable, Sendable { let common, uncommon, legendary, anyLegendary, item: Double }
+nonisolated struct ItemList: Decodable, Hashable, Sendable { let build: Build; let unknown: Int }
+
 nonisolated struct SavedBuild: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var name: String
@@ -147,4 +164,4 @@ nonisolated struct SavedBuild: Codable, Identifiable, Hashable, Sendable {
 }
 
 /// A file of saved builds, to keep safe or move to another device.
-nonisolated struct Backup: Codable, Sendable { var version = 1; var builds: [SavedBuild] }
+nonisolated struct Backup: Codable, Sendable { var version = 1; var builds: [SavedBuild]; var runs: [RunEntry]? }

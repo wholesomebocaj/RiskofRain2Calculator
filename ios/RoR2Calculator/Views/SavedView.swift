@@ -4,7 +4,7 @@ struct SavedView: View {
     @Environment(Store.self) private var store
     @State private var isNaming = false
     @State private var name = ""
-    @State private var linkFailed = false
+    @State private var pasteResult: LocalizedStringKey?
     @State private var renaming: SavedBuild?
     @State private var noting: SavedBuild?
     @State private var search = ""
@@ -32,18 +32,18 @@ struct SavedView: View {
         List {
             Group {
                 HStack(spacing: 10) {
-                    Button { name = store.name(ofSurvivor: store.build.survivor); isNaming = true } label: {
+                    Button { name = store.suggestedName; isNaming = true } label: {
                         Label("Save this build", systemImage: "plus").fontWeight(.semibold).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 36)
                     }
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
                     PasteButton(payloadType: String.self) { links in
-                        Task { @MainActor in linkFailed = await !store.open(link: links.first ?? "") }
+                        Task { @MainActor in await paste(links.first ?? "") }
                     }
                     .buttonBorderShape(.capsule)
                     .tint(Color(white: 0.24))
                 }
-                Footnote("Paste opens a build link copied from the website or a friend.")
+                Footnote("Paste opens a build link, or reads a list like \"3x Crowbar, Ukulele\".")
                 if store.saved.isEmpty {
                     ContentUnavailableView("No saved builds", systemImage: "bookmark", description: Text("Save one to come back to it later.")).padding(.vertical, 30)
                 }
@@ -58,6 +58,10 @@ struct SavedView: View {
                             Button(saved.isPinned == true ? "Unpin" : "Pin to the top", systemImage: saved.isPinned == true ? "pin.slash" : "pin") { store.togglePin(saved.id) }
                             Button("Rename", systemImage: "pencil") { name = saved.name; renaming = saved }
                             Button(saved.note == nil ? "Add a note" : "Edit the note", systemImage: "note.text") { name = saved.note ?? ""; noting = saved }
+                            Button("Compare with your build", systemImage: "arrow.left.arrow.right") {
+                                Task { await store.compare(with: saved); Navigator.shared.wantsResults = true }
+                            }
+                            Button("Duplicate", systemImage: "plus.square.on.square") { store.duplicate(saved.id) }
                             Button("Replace with your build now", systemImage: "arrow.triangle.2.circlepath") { store.overwrite(saved.id) }
                             Button("Delete", systemImage: "trash", role: .destructive) { store.delete([saved.id]) }
                         }
@@ -114,7 +118,15 @@ struct SavedView: View {
                 if !trimmed.isEmpty { store.rename(saved.id, to: trimmed) }
             }
         }
-        .alert("That isn't a build link", isPresented: $linkFailed) {} message: { Text("Copy a link from the calculator's website, then paste it here.") }
+        .alert("Paste", isPresented: Binding(get: { pasteResult != nil }, set: { if !$0 { pasteResult = nil } }), presenting: pasteResult) { _ in } message: { Text($0) }
+    }
+
+    private func paste(_ text: String) async {
+        switch await store.open(pasted: text) {
+        case .build, .list(unknown: 0): break
+        case .list(let unknown): pasteResult = "Loaded the items, but couldn't make sense of ^[\(unknown) entry](inflect: true)."
+        case .nothing: pasteResult = "There's no build in that. Copy a link from the calculator's website, or a list of items with commas between them."
+        }
     }
 }
 

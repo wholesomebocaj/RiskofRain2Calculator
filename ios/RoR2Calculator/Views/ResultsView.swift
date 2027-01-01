@@ -136,12 +136,22 @@ private struct TipsBlock: View {
 private struct SuggestionsBlock: View {
     @Environment(Store.self) private var store
     @AppStorage("suggestsRareTiers") private var includesRare = false
+    @AppStorage("suggestedTier") private var tierName = ""
 
     var body: some View {
-        let list = store.suggestions.filter { includesRare || !["meal", "hallowed"].contains(store.catalog.itemsByID[$0.id]?.rarity) }.prefix(12)
+        let list = store.suggestions.filter { suggestion in
+            let rarity = store.catalog.itemsByID[suggestion.id]?.rarity ?? ""
+            return tierName.isEmpty ? includesRare || !["meal", "hallowed"].contains(rarity) : rarity == tierName
+        }.prefix(12)
         Block(title: "Best next item") {
             if store.isRanking { ProgressView().controlSize(.small) }
-            Menu("Options", systemImage: "ellipsis") { Toggle("Include meals and Hallowed items", isOn: $includesRare) }
+            Menu("Options", systemImage: tierName.isEmpty ? "ellipsis" : "line.3.horizontal.decrease.circle.fill") {
+                Picker("Show", selection: $tierName) {
+                    Text("Every tier").tag("")
+                    ForEach(Tier.allCases) { Text($0.name).tag($0.rawValue) }
+                }
+                if tierName.isEmpty { Toggle("Include meals and Hallowed items", isOn: $includesRare) }
+            }
                 .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 32).contentShape(.rect)
         } content: {
             ScrollView(.horizontal) {
@@ -158,7 +168,7 @@ private struct SuggestionsBlock: View {
             .padding(.horizontal, -16)
             .opacity(store.isRanking ? 0.5 : 1)
             .animation(.snappy, value: store.suggestions)
-            Footnote("What one more would add to this build. Tap to pick it up.")
+            Footnote(list.isEmpty && !store.isRanking ? "Nothing here would add damage to this build." : "What one more would add to this build. Tap to pick it up.")
         }
     }
 }

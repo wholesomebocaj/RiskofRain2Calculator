@@ -34,6 +34,11 @@ struct RootView: View {
             page = .tools
             toolPath = [tool]
         }
+        .onChange(of: Navigator.shared.wantsResults) {
+            guard Navigator.shared.wantsResults else { return }
+            Navigator.shared.wantsResults = false
+            if !isWide { page = .results }
+        }
         .onChange(of: isWide) { if isWide, page == .results { page = .build } }
         .overlay {
             if let failure = store.failure {

@@ -14,6 +14,12 @@ final class Store {
     private(set) var saved: [SavedBuild] = []
     private(set) var favourites: Set<String> = []
     var timer = RunTimer() { didSet { write(timer, "timer") } }
+    /// Newest first.
+    private(set) var runs: [RunEntry] = []
+    var shopping: ShoppingList? { didSet { write(shopping, "shopping") } }
+    var chests = ChestHistory() { didSet { write(chests, "chests") } }
+    /// Your tier list: an icon's path to its row, where 0 is the best.
+    var ranks: [String: Int] = [:] { didSet { write(ranks, "ranks") } }
     private(set) var baseline: (name: String, dps: Double)?
     /// How much the last edit changed the headline number, shown for a moment afterwards.
     private(set) var change: Double?
@@ -40,6 +46,10 @@ final class Store {
         saved = Self.read([SavedBuild].self, "saved", from: defaults) ?? []
         favourites = Self.read(Set<String>.self, "favourites", from: defaults) ?? []
         timer = Self.read(RunTimer.self, "timer", from: defaults) ?? RunTimer()
+        runs = Self.read([RunEntry].self, "runs", from: defaults) ?? []
+        shopping = Self.read(ShoppingList.self, "shopping", from: defaults)
+        chests = Self.read(ChestHistory.self, "chests", from: defaults) ?? ChestHistory()
+        ranks = Self.read([String: Int].self, "ranks", from: defaults) ?? [:]
     }
 
     func start() async {
@@ -96,6 +106,15 @@ final class Store {
         write(favourites, "favourites")
     }
     func clearItems() { edit { $0.items = [:]; $0.equipment = nil } }
+
+    func doubleItems() { edit { $0.items = $0.items.mapValues { min(999, $0 * 2) } } }
+    /// Rounds up, so nothing disappears.
+    func halveItems() { edit { $0.items = $0.items.mapValues { ($0 + 1) / 2 } } }
+    /// Nine from small chests and one teleporter reward.
+    func addRandomItems() async {
+        guard let loot = try? await lab.loot(seed: .random(in: .min ... .max), stages: 1, chests: 9) else { return }
+        edit { build in for id in loot.found { build.items[id] = Self.stack((build.items[id] ?? 0) + 1) } }
+    }
 
     private static func stack(_ n: Int) -> Int? { n > 0 ? min(n, 999) : nil }
 
@@ -179,6 +198,13 @@ final class Store {
         guard let report else { return }
         baseline = (name(ofSurvivor: build.survivor) + ", " + report.skillName, report.headline)
     }
+    /// Measures the saved build against the target you have now, so the two numbers are comparable.
+    func compare(with saved: SavedBuild) async {
+        var other = saved.build
+        other.target = build.target
+        guard let summary = try? await lab.summary(other) else { return }
+        baseline = (saved.name, summary.dps)
+    }
     func clearBaseline() { baseline = nil }
 
     func name(ofSurvivor id: String) -> String { catalog.survivors.first { $0.id == id }?.name ?? "" }
@@ -188,6 +214,21 @@ final class Store {
         saved.removeAll { $0.name == name }
         saved.insert(SavedBuild(name: name, build: build, note: old?.note, isPinned: old?.isPinned), at: 0)
         write(saved, "saved")
+    }
+    func duplicate(_ id: SavedBuild.ID) {
+        guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
+        let old = saved[index]
+        saved.insert(SavedBuild(name: unusedName(old.name), build: old.build, note: old.note), at: index + 1)
+        write(saved, "saved")
+    }
+    /// The item you have most of, then the survivor, e.g. "Crowbar Loader".
+    var suggestedName: String {
+        let top = catalog.items.filter { build.items[$0.id] != nil }.max { build.items[$0.id]! < build.items[$1.id]! }
+        return unusedName([top?.name, name(ofSurvivor: build.survivor)].compactMap(\.self).joined(separator: " "))
+    }
+    private func unusedName(_ name: String) -> String {
+        let taken = Set(saved.map(\.name))
+        return taken.contains(name) ? (2...).lazy.map { "\(name) \($0)" }.first { !taken.contains($0) }! : name
     }
     func rename(_ id: SavedBuild.ID, to name: String) { change(id) { $0.name = name } }
     func setNote(_ id: SavedBuild.ID, to note: String) { change(id) { $0.note = note.isEmpty ? nil : note } }
@@ -200,8 +241,31 @@ final class Store {
         write(saved, "saved")
     }
 
-    /// Adds the builds from a backup that aren't here already. Returns how many, or nil when the file isn't a backup.
-    func restore(_ data: Data) async -> Int? {
+    // MARK: Run log
+
+    /// Adds a run, or replaces the one with the same id.
+    func log(_ run: RunEntry) {
+        runs.removeAll { $0.id == run.id }
+        runs.append(run)
+        runs.sort { $0.date > $1.date }
+        write(runs, "runs")
+    }
+    func deleteRun(_ id: RunEntry.ID) {
+        runs.removeAll { $0.id == id }
+        write(runs, "runs")
+    }
+    /// Stops the timer and starts a fresh one. `hasWon` is nil when the run shouldn't be logged.
+    func endRun(hasWon: Bool?, at now: Date = .now) {
+        if let hasWon {
+            log(RunEntry(date: now, survivor: build.survivor, difficulty: timer.difficulty, hasWon: hasWon, minutes: Int((timer.elapsed(at: now) / 60).rounded()), stages: timer.stages, build: build.items.isEmpty ? nil : build))
+        }
+        timer = RunTimer(difficulty: timer.difficulty, players: timer.players)
+    }
+
+    // MARK: Backups
+
+    /// Adds the builds and runs from a backup that aren't here already. Returns how many, or nil when the file isn't a backup.
+    func restore(_ data: Data) async -> (builds: Int, runs: Int)? {
         guard let backup = try? JSONDecoder().decode(Backup.self, from: data) else { return nil }
         var added = 0
         for var entry in backup.builds where !saved.contains(where: { $0.id == entry.id }) {
@@ -212,7 +276,10 @@ final class Store {
             added += 1
         }
         write(saved, "saved")
-        return added
+        let known = Set(runs.map(\.id)), new = (backup.runs ?? []).filter { !known.contains($0.id) }
+        runs = (runs + new).sorted { $0.date > $1.date }
+        write(runs, "runs")
+        return (added, new.count)
     }
     func delete(_ ids: Set<SavedBuild.ID>) { saved.removeAll { ids.contains($0.id) }; write(saved, "saved") }
     func load(_ other: Build) { edit { $0 = other } }
@@ -225,6 +292,15 @@ final class Store {
         guard let hash = link.firstIndex(of: "#"), let found = try? await live.decodeLink(String(link[hash...])) else { return false }
         load(found)
         return true
+    }
+
+    enum Pasted { case build, list(unknown: Int), nothing }
+    /// Takes a link, or a written list of items.
+    func open(pasted text: String) async -> Pasted {
+        if await open(link: text) { return .build }
+        guard let list = try? await lab.readList(text, onto: build) else { return .nothing }
+        load(list.build)
+        return .list(unknown: list.unknown)
     }
 
     private static func read<T: Decodable>(_ type: T.Type, _ key: String, from defaults: UserDefaults) -> T? {

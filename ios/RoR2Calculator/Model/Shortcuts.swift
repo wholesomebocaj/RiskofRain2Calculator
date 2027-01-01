@@ -6,6 +6,8 @@ import Observation
 final class Navigator {
     static let shared = Navigator()
     var request: Tool?
+    /// Set to show the Results tab.
+    var wantsResults = false
 }
 
 extension Tool: AppEnum {
@@ -15,6 +17,8 @@ extension Tool: AppEnum {
         .survivors: "Survivor ranking", .bosses: "Boss times", .clock: "Run clock", .saved: "Build rankings",
         .goal: "Goal finder", .printer: "3D printer", .starters: "Starter builds", .timer: "Run timer", .elites: "Elite check", .whatIf: "What if?",
         .duel: "Build duel", .draft: "Draft", .roulette: "Run roulette", .nameItem: "Name that item",
+        .toughness: "Toughness", .enemyBook: "Enemy book", .survivorBook: "Survivor book", .luck: "Luck calculator", .chestOdds: "Chest odds",
+        .shopping: "Shopping list", .runLog: "Run log", .tierList: "Tier list", .chests: "Chest opener", .pairs: "Pairs",
     ]
 }
 
@@ -62,6 +66,23 @@ struct AskEnemyLevel: AppIntent {
     }
 }
 
+struct AskNextItem: AppIntent {
+    static let title: LocalizedStringResource = "What should I pick up next?"
+    static let description = IntentDescription("Names the most useful common, uncommon and legendary item for the build you have open.")
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let build = UserDefaults.standard.data(forKey: "build").flatMap { try? JSONDecoder().decode(Build.self, from: $0) } ?? Build()
+        let engine = Engine()
+        let items = try await engine.catalog().itemsByID
+        var best: [String] = []
+        for tier in ["common", "uncommon", "legendary"] {
+            if let pick = try await engine.pick(build, tiers: [tier]), let item = items[pick.id] { best.append("\(item.name) from the \(tier) items") }
+        }
+        guard !best.isEmpty else { return .result(dialog: "Nothing would add damage to this build.") }
+        return .result(dialog: "Look for \(best.formatted(.list(type: .or))).")
+    }
+}
+
 struct CalculatorShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: OpenTool(.fakeRun), phrases: ["Start a fake run in \(.applicationName)"], shortTitle: "Fake run", systemImageName: "dice.fill")
@@ -69,5 +90,6 @@ struct CalculatorShortcuts: AppShortcutsProvider {
         AppShortcut(intent: OpenTool(.timer), phrases: ["Open the run timer in \(.applicationName)"], shortTitle: "Run timer", systemImageName: "stopwatch.fill")
         AppShortcut(intent: AskDamage(), phrases: ["How much damage does my \(.applicationName) build do", "What's my damage in \(.applicationName)"], shortTitle: "My damage", systemImageName: "bolt.fill")
         AppShortcut(intent: AskEnemyLevel(), phrases: ["What level are the enemies in \(.applicationName)"], shortTitle: "Enemy level", systemImageName: "chart.line.uptrend.xyaxis")
+        AppShortcut(intent: AskNextItem(), phrases: ["What should I pick up next in \(.applicationName)", "What's my best next item in \(.applicationName)"], shortTitle: "Next item", systemImageName: "plus.diamond.fill")
     }
 }

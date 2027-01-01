@@ -120,6 +120,48 @@ private func isClose(_ a: Double, _ b: Double) -> Bool { abs(a - b) <= 1e-9 * ma
     #expect(saved.first?.name == "Old" && saved.first?.note == nil && saved.first?.isPinned == nil)
 }
 
+@Test func referenceToolsAnswer() async throws {
+    let engine = Engine(), catalog = try await engine.catalog()
+    let bare = try await engine.toughness(Build(level: 1), .init())
+    #expect(bare.health == 110 && bare.shield == 0 && !bare.better.isEmpty)
+    #expect(try await engine.enemyBook(level: 20, elite: "none").count == catalog.enemies.count)
+    #expect(try await engine.survivorBook(level: 20).count == catalog.survivors.count)
+    #expect(try await engine.chestOdds(["legendary": 1], item: "").anyLegendary == 1)
+    let id = try await engine.openChest(seed: 3, kind: "legendary")
+    #expect(catalog.itemsByID[id]?.rarity == "legendary")
+    #expect(try await engine.readList("3x Crowbar, Ukulele", onto: Build())?.build.items == ["crowbar": 3, "ukulele": 1])
+    #expect(try await engine.readList("nothing here", onto: Build()) == nil)
+}
+
+@Test func shoppingListStopsAtTheGoal() {
+    var list = ShoppingList(name: "Test", goal: Build(items: ["crowbar": 2]))
+    for _ in 0..<5 { list.add("crowbar", 1) }
+    list.add("ukulele", 1)
+    #expect(list.found == ["crowbar": 2] && list.isDone)
+}
+
+@Test func recordsAddUp() {
+    let start = Date(timeIntervalSince1970: 0)
+    let runs = [(true, 40), (false, 10), (true, 30), (true, 35)].enumerated().map { RunEntry(date: start.addingTimeInterval(Double($0.offset)), hasWon: $0.element.0, minutes: $0.element.1) }
+    let record = RunRecord(runs)
+    #expect(record.wins == 3 && record.streak == 2 && record.fastestWin == 30 && record.minutes == 115)
+}
+
+@Test func luckRerolls() {
+    #expect(abs(HitOdds(chance: 0.1, luck: 1).perHit - 0.19) < 1e-9)
+    #expect(abs(HitOdds(chance: 0.1, luck: -1).perHit - 0.01) < 1e-9)
+    #expect(HitOdds(chance: 0.1).hits(toBe: 0.5) == 7)
+}
+
+@Test func countdownLandsOnTheNextLevel() throws {
+    let start = Date(timeIntervalSince1970: 0)
+    var timer = RunTimer()
+    timer.stages = 3
+    timer.start(at: start)
+    let now = start.addingTimeInterval(900), wait = try #require(timer.untilNextLevel(at: now))
+    #expect(timer.enemyLevel(at: now.addingTimeInterval(wait + 0.1)) == timer.enemyLevel(at: now) + 1)
+}
+
 @Test func linksRoundTripAndJunkIsRejected() async throws {
     let engine = Engine()
     var build = Build(survivor: "loader", level: 14, items: ["crowbar": 3], equipment: "royal-capacitor", skill: "charged-gauntlet")

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newBuild, simulate, itemById, skillsFor } from '../js/engine.js';
-import { SURVIVORS } from '../js/data/catalog.js';
+import { SURVIVORS, ITEMS, ENEMIES } from '../js/data/catalog.js';
 import * as lab from '../tools/lab.js';
 
 const build = (extra = {}) => ({ ...newBuild('commando'), ...extra });
@@ -115,4 +115,60 @@ test('starter builds use real items and skills', () => {
     for (const id of Object.keys(s.items)) assert.ok(itemById[id], `${s.name}: ${id}`);
   }
   assert.ok(JSON.parse(lab.starters()).every(s => s.dps > 1000));
+});
+
+test('toughness follows the wiki formulas', () => {
+  const tough = (extra, o = {}) => call('toughness', build({ level: 1, target: { enemy: 'beetle', level: 1 }, ...extra }), JSON.stringify({ rested: false, sprinting: false, strength: 1, ...o }));
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`);
+  const bare = tough({});
+  near(bare.health, 110); near(bare.hit, 12); near(bare.hits, 10); near(bare.regen, 1);
+  near(tough({ level: 11 }).health, 110 + 330);
+  near(tough({ items: { 'bison-steak': 2, pearl: 1 } }).health, 160 * 1.1);
+  near(tough({ items: { 'shaped-glass': 2 } }).health, 27.5);
+  const t = tough({ items: { transcendence: 1, 'personal-shield-generator': 1 } });
+  near(t.health, 1); near(t.shield, 110 * 1.58);
+  near(tough({ items: { 'tougher-times': 2 } }).block, 0.3 / 1.3);
+  near(tough({ items: { 'repulsion-armor-plate': 9 } }).taken, 1);
+  near(tough({ items: { 'oddly-shaped-opal': 1 } }, { rested: true }).taken, 6);
+  near(tough({ items: { 'oddly-shaped-opal': 1 } }).taken, 12);
+  near(tough({ items: { 'rose-buckler': 1 } }, { sprinting: true }).armor, 30);
+  near(tough({ items: { 'quick-fix': 1, 'bison-steak': 2 } }).health, 110 + 75);
+  near(tough({ items: { 'titanic-knurl': 1 } }).regen, 2.6);
+  for (const s of SURVIVORS) { const x = tough({ survivor: s.id, level: 20, items: { transcendence: 2, 'shaped-glass': 1 } }); assert.ok(x.hits >= 1 && Number.isFinite(x.hits), s.id); }
+  assert.ok(bare.better.length > 5 && bare.better.every((x, i, all) => itemById[x.id] && (!i || all[i - 1].gain >= x.gain)));
+});
+
+test('the books cover everyone', () => {
+  const enemies = JSON.parse(lab.enemyBook(11, 'tier1'));
+  assert.equal(enemies.length, ENEMIES.length);
+  assert.ok(enemies.every(e => e.health > 0 && e.damage > 0));
+  const beetle = enemies.find(e => e.id === 'beetle'), raw = ENEMIES.find(e => e.id === 'beetle');
+  assert.equal(beetle.health, (raw.hp + raw.hpLvl * 10) * 4);
+  assert.ok(Math.abs(beetle.damage - 36) < 1e-9);
+  assert.equal(JSON.parse(lab.survivorBook(1)).find(s => s.id === 'commando').health, 110);
+});
+
+test('chests match their odds', () => {
+  const odds = (counts, item = '') => JSON.parse(lab.chestOdds(JSON.stringify(counts), item));
+  assert.equal(odds({ legendary: 2 }).legendary, 2);
+  assert.equal(odds({ legendary: 1 }).anyLegendary, 1);
+  assert.equal(odds({ small: 0, large: 0 }).anyLegendary, 0);
+  const one = odds({ small: 1 }, 'crowbar');
+  assert.ok(Math.abs(one.common + one.uncommon + one.legendary - 1) < 1e-9);
+  const runs = 30000;
+  for (const kind of ['small', 'large', 'legendary']) {
+    const seen = { common: 0, uncommon: 0, legendary: 0 };
+    for (let i = 0; i < runs; i++) seen[itemById[lab.openChest(Math.imul(i, 7919), kind)].rarity]++;
+    for (const r of Object.keys(seen)) assert.ok(Math.abs(seen[r] / runs - odds({ [kind]: 1 })[r]) < 0.012, `${kind} ${r}`);
+  }
+});
+
+test('item lists can be read back', () => {
+  const read = text => JSON.parse(lab.readList(text, JSON.stringify(build({ items: { medkit: 9 } }))));
+  assert.deepEqual(read('3x Crowbar, 57 Leaf Clover\n2 ukulele; Sticky Bomb x4, Gasoline (2)').build.items, { crowbar: 3, '57-leaf-clover': 1, ukulele: 2, 'sticky-bomb': 4, gasoline: 2 });
+  assert.equal(read('2x 57 Leaf Clover').build.items['57-leaf-clover'], 2);
+  assert.equal(read('Loader, Crowbar, nonsense').build.survivor, 'loader');
+  assert.equal(read('Loader, Crowbar, nonsense').unknown, 1);
+  assert.equal(read('hello there'), null);
+  for (const i of ITEMS) assert.deepEqual(read(`5x ${i.name}`).build.items, { [i.id]: 5 }, i.name);
 });

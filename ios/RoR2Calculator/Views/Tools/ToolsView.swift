@@ -4,6 +4,7 @@ enum Tool: String, CaseIterable, Identifiable, Sendable {
     case autoBuild, goal, scrap, printer, starters, timer, clock
     case survivors, bosses, elites, whatIf, saved, duel
     case range, draft, fakeRun, roulette, guess, nameItem
+    case toughness, enemyBook, survivorBook, luck, chestOdds, shopping, runLog, tierList, chests, pairs
     var id: Self { self }
 
     var title: LocalizedStringResource {
@@ -27,9 +28,19 @@ enum Tool: String, CaseIterable, Identifiable, Sendable {
         case .draft: "Draft"
         case .roulette: "Run roulette"
         case .nameItem: "Name that item"
+        case .toughness: "Toughness"
+        case .enemyBook: "Enemy book"
+        case .survivorBook: "Survivor book"
+        case .luck: "Luck calculator"
+        case .chestOdds: "Chest odds"
+        case .shopping: "Shopping list"
+        case .runLog: "Run log"
+        case .tierList: "Tier list"
+        case .chests: "Chest opener"
+        case .pairs: "Pairs"
         }
     }
-    var about: LocalizedStringKey {
+    var about: LocalizedStringResource {
         switch self {
         case .autoBuild: "Find the strongest items for this skill, one pickup at a time."
         case .fakeRun: "Open a run's worth of chests with the real odds and see what you get."
@@ -50,6 +61,16 @@ enum Tool: String, CaseIterable, Identifiable, Sendable {
         case .draft: "Ten picks to beat the computer, with a new draft every day."
         case .roulette: "Can't decide? Spin for a survivor, a difficulty and a rule."
         case .nameItem: "Name the item from its outline."
+        case .toughness: "How many hits you can take, and what would help."
+        case .enemyBook: "Health, armor and damage for every enemy at any level."
+        case .survivorBook: "Compare every survivor before they pick anything up."
+        case .luck: "What a chance really comes to with procs and clovers."
+        case .chestOdds: "What to expect from the chests on a stage."
+        case .shopping: "Tick off a build as you find its items."
+        case .runLog: "Write down your runs and watch your win rate."
+        case .tierList: "Rank survivors and items from S to D, then share it."
+        case .chests: "Open endless chests and try to find every item."
+        case .pairs: "Find the matching items."
         }
     }
     /// A picture from the game.
@@ -74,26 +95,51 @@ enum Tool: String, CaseIterable, Identifiable, Sendable {
         case .draft: "items/bottled-chaos"
         case .roulette: "items/eulogy-zero"
         case .nameItem: "items/warped-echo"
+        case .toughness: "items/tougher-times"
+        case .enemyBook: "enemies/lemurian"
+        case .survivorBook: "survivors/loader"
+        case .luck: "items/purity"
+        case .chestOdds: "items/sale-star"
+        case .shopping: "items/shipping-request-form"
+        case .runLog: "items/ghors-tome"
+        case .tierList: "items/brittle-crown"
+        case .chests: "items/encrusted-key"
+        case .pairs: "items/happiest-mask"
         }
     }
 }
 
 struct ToolsView: View {
     @Environment(Store.self) private var store
+    @State private var search = ""
+    /// Tool names with spaces between them.
+    @AppStorage("pinnedTools") private var pinnedNames = ""
+
+    private var pins: Set<Tool> { Set(pinnedNames.split(separator: " ").compactMap { Tool(rawValue: String($0)) }) }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 26) {
-                section("Plan", [.autoBuild, .goal, .starters])
-                section("During a run", [.timer, .scrap, .printer, .clock])
-                section("Compare", [.survivors, .bosses, .elites, .whatIf, .saved, .duel])
-                section("Mess about", [.range, .draft, .fakeRun, .roulette, .guess, .nameItem])
+                if search.isEmpty {
+                    let pinned = Tool.allCases.filter(pins.contains)
+                    if !pinned.isEmpty { section("Pinned", pinned) }
+                    section("Plan", [.autoBuild, .goal, .starters, .toughness])
+                    section("During a run", [.timer, .shopping, .scrap, .printer, .clock, .runLog])
+                    section("Compare", [.survivors, .bosses, .elites, .whatIf, .saved, .duel])
+                    section("Look up", [.enemyBook, .survivorBook, .luck, .chestOdds])
+                    section("Mess about", [.range, .draft, .fakeRun, .chests, .tierList, .roulette, .guess, .nameItem, .pairs])
+                    Footnote("Hold a tool to pin it to the top.")
+                } else {
+                    let found = Tool.allCases.filter { String(localized: $0.title).localizedStandardContains(search) || String(localized: $0.about).localizedStandardContains(search) }
+                    if found.isEmpty { ContentUnavailableView.search(text: search) } else { section("Found", found) }
+                }
             }
             .padding(.horizontal)
             .padding(.bottom, 24)
         }
         .screenBackground(store.build.survivor)
         .navigationTitle("Tools")
+        .searchable(text: $search, prompt: "Search tools")
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItemGroup {
@@ -107,7 +153,14 @@ struct ToolsView: View {
     private func section(_ title: LocalizedStringKey, _ tools: [Tool]) -> some View {
         Block(title) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 10)], spacing: 10) {
-                ForEach(tools) { ToolCard(tool: $0) }
+                ForEach(tools) { tool in
+                    ToolCard(tool: tool).contextMenu {
+                        let isPinned = pins.contains(tool)
+                        Button(isPinned ? "Unpin" : "Pin to the top", systemImage: isPinned ? "pin.slash" : "pin") {
+                            withAnimation(.snappy) { pinnedNames = pins.symmetricDifference([tool]).map(\.rawValue).sorted().joined(separator: " ") }
+                        }
+                    }
+                }
             }
         }
     }
@@ -161,6 +214,16 @@ private struct ToolScreen: View {
                 case .draft: DraftTool()
                 case .roulette: RouletteTool()
                 case .nameItem: NameItemTool()
+                case .toughness: ToughnessTool()
+                case .enemyBook: EnemyBookTool()
+                case .survivorBook: SurvivorBookTool()
+                case .luck: LuckTool()
+                case .chestOdds: ChestOddsTool()
+                case .shopping: ShoppingTool()
+                case .runLog: RunLogTool()
+                case .tierList: TierListTool()
+                case .chests: ChestsTool()
+                case .pairs: PairsTool()
                 }
             }
             .padding()

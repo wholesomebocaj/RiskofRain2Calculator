@@ -32,6 +32,15 @@ actor Engine {
     func starters() throws -> [Starter] { try decode(call("starters")) }
     func loot(seed: Int32, stages: Int, chests: Int) throws -> Loot { try decode(call("loot", seed, stages, chests)) }
 
+    func toughness(_ build: Build, _ options: Toughness.Options) throws -> Toughness { try decode(call("toughness", json(build), text(options))) }
+    func enemyBook(level: Int, elite: String) throws -> [EnemyFacts] { try decode(call("enemyBook", level, elite)) }
+    func survivorBook(level: Int) throws -> [SurvivorFacts] { try decode(call("survivorBook", level)) }
+    /// `kind` is "small", "large" or "legendary".
+    func openChest(seed: Int32, kind: String) throws -> String { try call("openChest", seed, kind).toString() }
+    func chestOdds(_ counts: [String: Int], item: String) throws -> ChestOdds { try decode(call("chestOdds", text(counts), item)) }
+    /// Reads a list like "3x Crowbar, Ukulele". Nil when nothing in it is an item.
+    func readList(_ list: String, onto build: Build) throws -> ItemList? { try decode(call("readList", list, json(build))) }
+
     /// Reads the part after `#` in a website link. Nil when it isn't a build.
     func decodeLink(_ fragment: String) throws -> Build? {
         let value = try call("decode", fragment)
@@ -59,6 +68,7 @@ actor Engine {
         return value
     }
 
-    private func json(_ build: Build) throws -> String { String(decoding: try JSONEncoder().encode(build), as: UTF8.self) }
+    private func json(_ build: Build) throws -> String { try text(build) }
+    private func text(_ value: some Encodable) throws -> String { String(decoding: try JSONEncoder().encode(value), as: UTF8.self) }
     private func decode<T: Decodable>(_ value: JSValue) throws -> T { try JSONDecoder().decode(T.self, from: Data(value.toString().utf8)) }
 }

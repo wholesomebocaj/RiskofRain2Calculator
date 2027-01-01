@@ -45,8 +45,10 @@ struct TimerTool: View {
             .buttonStyle(.bordered).buttonBorderShape(.capsule)
             .disabled(!store.timer.hasStarted && store.timer.stages == 0)
             .confirmationDialog("End this run?", isPresented: $isResetting, titleVisibility: .visible) {
-                Button("End run", role: .destructive) { store.timer = RunTimer(difficulty: store.timer.difficulty, players: store.timer.players) }
-            } message: { Text("The timer goes back to zero.") }
+                Button("I won") { store.endRun(hasWon: true) }
+                Button("I died") { store.endRun(hasWon: false) }
+                Button("Don't log it", role: .destructive) { store.endRun(hasWon: nil) }
+            } message: { Text("The timer goes back to zero. Wins and deaths go in your run log, with the build you have open.") }
         Footnote("Press Next stage each time you leave through the teleporter. The game's clock stops in the Bazaar Between Time, so pause here too. It keeps counting if you close the app.")
     }
 }
@@ -64,6 +66,9 @@ private struct TimerFace: View {
             Text(Duration.seconds(Int(timer.elapsed(at: now))).formatted(.time(pattern: timer.elapsed(at: now) >= 3600 ? .hourMinuteSecond : .minuteSecond)))
                 .font(.system(size: 76, weight: .black)).fontWidth(.condensed).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
             Text("Enemies are level \(level)").font(.headline).monospacedDigit().contentTransition(.numericText())
+            if let wait = timer.untilNextLevel(at: now) {
+                Text("Level \(level + 1) in \(Duration.seconds(Int(wait.rounded(.up))).formatted(.time(pattern: .minuteSecond)))").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+            }
             Button("Use for your target") { setTarget(level) }
                 .buttonStyle(.bordered).buttonBorderShape(.capsule).padding(.top, 10)
                 .disabled(store.build.target.level == level)

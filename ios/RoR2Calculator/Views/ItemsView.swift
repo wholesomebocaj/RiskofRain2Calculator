@@ -54,6 +54,11 @@ struct ItemsView: View {
                     Toggle("Best for this build first", isOn: $sortsByGain)
                     if sortsByGain { Button("Sort again", systemImage: "arrow.up.arrow.down") { needsOrder = true; putInOrder() } }
                     Toggle("Show items with no effect on damage", isOn: $showsEveryItem)
+                    Section {
+                        Button("Add ten random items", systemImage: "dice") { Task { await store.addRandomItems() } }
+                        Button("Double every stack", systemImage: "multiply") { store.doubleItems() }.disabled(store.build.items.isEmpty)
+                        Button("Halve every stack", systemImage: "divide") { store.halveItems() }.disabled(store.build.items.isEmpty)
+                    }
                     Button("Clear items", systemImage: "trash", role: .destructive) { store.clearItems() }
                         .disabled(store.build.items.isEmpty && store.build.equipment == nil)
                 }
